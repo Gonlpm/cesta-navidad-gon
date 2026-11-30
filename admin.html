@@ -480,6 +480,8 @@ crearBoton("APROBAR","",()=>aprobarPedido(p.id),acciones);
 crearBoton("RECHAZAR","rojo",()=>rechazarPedido(p.id),acciones);
 }
 else if(p.estado==="aprobado"){
+crearBoton("🔄 SINCRONIZAR CON SHEETS","azul",
+()=>sincronizarPedido(p.id),acciones);
 crearBoton("📧 ENVIAR / REENVIAR JUSTIFICANTE","azul",
 ()=>reenviarJustificante(p.id),acciones);
 }
@@ -507,7 +509,22 @@ try{
 const {data,error}=await db.rpc("aprobar_pedido",{p_id:id});
 if(error)throw error;
 
-alert("Compra aprobada.\nNúmeros asignados: "+data.join(", "));
+const {data:sync,error:syncError}=await db.functions.invoke("sincronizar-pedido",{body:{id}});
+if(syncError)throw new Error("Pedido aprobado y papeletas asignadas ("+data.join(", ")+"), pero Google Sheets no se pudo actualizar: "+syncError.message);
+if(!sync||!sync.success)throw new Error("Pedido aprobado, pero Google Sheets no confirmó la sincronización: "+(sync?.error||"error desconocido"));
+
+alert("Compra aprobada.\nNúmeros asignados: "+data.join(", ")+"\nPedido guardado en Google Sheets.");
+await cargarPedidos();
+}catch(error){mostrarError(error);}
+}
+
+async function sincronizarPedido(id){
+if(!confirm("¿Quieres volver a enviar este pedido a Google Sheets?"))return;
+try{
+const {data,error}=await db.functions.invoke("sincronizar-pedido",{body:{id}});
+if(error)throw error;
+if(!data||!data.success)throw new Error(data?.error||"Google Sheets no confirmó la sincronización.");
+alert("Pedido sincronizado correctamente con Google Sheets.\nCódigo: "+(data.codigo||"—"));
 await cargarPedidos();
 }catch(error){mostrarError(error);}
 }

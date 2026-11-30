@@ -372,11 +372,14 @@ document.getElementById("registroCliente").addEventListener("submit", async func
     if (!data.session) {
       throw new Error("Supabase no ha iniciado sesión automáticamente. Comprueba que Confirm email está desactivado y vuelve a intentarlo.");
     }
-    const { data: codigo, error: perfilError } = await supabaseClient.rpc("registrar_cliente", {
-      p_nombre: nombre, p_apellidos: apellidos, p_telefono: telefono
+    const { data: alta, error: perfilError } = await supabaseClient.functions.invoke("registrar-cliente", {
+      body: { nombre, apellidos, telefono }
     });
     if (perfilError) throw perfilError;
-    msg.textContent = "¡Cuenta creada! Tu Código GON es " + codigo + ". Ya puedes entrar.";
+    if (!alta || !alta.success) throw new Error(alta?.error || "No se pudo completar el alta.");
+    msg.textContent = "¡Cuenta creada! Tu Código GON es " + alta.codigo_cliente + ". " +
+      (alta.sheets_sync === "sincronizado" ? "También se ha guardado en Google Sheets." :
+       "La ficha está creada en Supabase; falta configurar la sincronización con Google Sheets.");
     document.getElementById("registroCliente").reset();
     await actualizarSesionCliente();
   } catch (error) {

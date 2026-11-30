@@ -43,9 +43,10 @@ $("registro").addEventListener("submit",async e=>{
   const {data,error}=await db.auth.signUp({email,password,options:{data:{nombre,apellidos,telefono}}});
   if(error)throw error;
   if(data.session){
-   const {error:pe}=await db.rpc("registrar_cliente",{p_nombre:nombre,p_apellidos:apellidos,p_telefono:telefono});
+   const {data:alta,error:pe}=await db.functions.invoke("registrar-cliente",{body:{nombre,apellidos,telefono}});
    if(pe)throw pe;
-   m.textContent="Cuenta creada. Ya puedes entrar.";
+   if(!alta||!alta.success)throw new Error(alta?.error||"No se pudo completar el alta.");
+   m.textContent="Cuenta creada. Código GON: "+alta.codigo_cliente+". "+(alta.sheets_sync==="sincronizado"?"Guardado también en Google Sheets.":"Sincronización con Google Sheets pendiente de configuración.");
    await routeSession();
   }else{
    m.textContent="Cuenta creada. Confirma tu correo y después inicia sesión.";

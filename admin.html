@@ -426,6 +426,13 @@ document.getElementById("formEntrega").addEventListener("submit",async e=>{
  await cargarEntregas();
 });
 
+async function sincronizarCuponEnSheets(id) {
+ const {data,error}=await db.functions.invoke("sincronizar-cupon",{body:{id}});
+ if(error) throw new Error("Cupón guardado en Supabase, pero Google Sheets no se actualizó: "+error.message);
+ if(!data?.success) throw new Error("Cupón guardado en Supabase, pero Google Sheets no confirmó: "+(data?.error||"error desconocido"));
+ return data;
+}
+
 async function cargarCupones() {
  const tablaCupones=document.getElementById("tablaCupones");
  const estado=document.getElementById("estadoGestionCupon");
@@ -441,37 +448,44 @@ async function cargarCupones() {
   celda(String(c.usos_por_cliente));
   celda(c.activo?"Activo":"Desactivado");
   const acciones=celda("");
-  const toggle=document.createElement("button");toggle.textContent=c.activo?"DESACTIVAR":"ACTIVAR";toggle.className="azul";
+  const toggle=document.createElement("button");
+  toggle.textContent=c.activo?"DESACTIVAR":"ACTIVAR";
+  toggle.className="azul";
   toggle.addEventListener("click",async()=>{
-   const {error}=await db.from("cupones").update({activo:!c.activo}).eq("id",c.id);
-   if(error){estado.textContent="No se pudo actualizar: "+error.message;return;}await cargarCupones();
+   toggle.disabled=true;
+   const {error:updateError}=await db.from("cupones").update({activo:!c.activo}).eq("id",c.id);
+   if(updateError){estado.textContent="No se pudo actualizar: "+updateError.message;toggle.disabled=false;return;}
+   try { await sincronizarCuponEnSheets(c.id); estado.textContent="Estado actualizado y sincronizado con Google Sheets."; }
+   catch(e) { estado.textContent=e.message; }
+   await cargarCupones();
   });
-  const borrar=document.createElement("button");borrar.textContent="ELIMINAR";borrar.className="rojo";
-  borrar.addEventListener("click",async()=>{
-   if(!confirm("¿Eliminar el cupón "+c.codigo+"? Se conservará el código registrado en los pedidos, pero se eliminará su historial de usos."))return;
-   const {error}=await db.from("cupones").delete().eq("id",c.id);
-   if(error){estado.textContent="No se pudo eliminar: "+error.message;return;}await cargarCupones();
-  });
-  acciones.append(toggle,borrar);
+  acciones.append(toggle);
  });
  estado.textContent="Cupones cargados: "+(data||[]).length;
 }
 document.getElementById("formCupon").addEventListener("submit",async function(e){
- e.preventDefault();const btn=document.getElementById("guardarCupon"),estado=document.getElementById("estadoGestionCupon");
+ e.preventDefault();
+ const btn=document.getElementById("guardarCupon"),estado=document.getElementById("estadoGestionCupon");
  btn.disabled=true;estado.textContent="Guardando cupón...";
- const codigo=document.getElementById("nuevoCuponCodigo").value.trim().toUpperCase();
- const tipo=document.getElementById("nuevoCuponTipo").value;
- const valor=Number(document.getElementById("nuevoCuponValor").value);
- const maxRaw=document.getElementById("nuevoCuponMax").value.trim();
- const persona=Number(document.getElementById("nuevoCuponPersona").value);
- if(!/^[A-Z0-9_-]{3,40}$/.test(codigo)){estado.textContent="Usa entre 3 y 40 caracteres: letras, números, guion o guion bajo.";btn.disabled=false;return;}
- if(!Number.isFinite(valor)||valor<=0||(tipo==="porcentaje"&&valor>100)||!Number.isInteger(persona)||persona<1){estado.textContent="Revisa el descuento y los usos por cliente.";btn.disabled=false;return;}
- const row={codigo,tipo_descuento:tipo,valor_descuento:valor,descripcion:document.getElementById("nuevoCuponDescripcion").value.trim()||null,usos_maximos:maxRaw?Number(maxRaw):null,usos_por_cliente:persona,creado_por:ADMIN_ID};
- if(row.usos_maximos!==null&&(!Number.isInteger(row.usos_maximos)||row.usos_maximos<1)){estado.textContent="Los usos máximos deben ser un número entero positivo.";btn.disabled=false;return;}
- const {error}=await db.from("cupones").insert(row);
- if(error){estado.textContent="No se pudo crear el cupón: "+error.message;btn.disabled=false;return;}
- this.reset();document.getElementById("nuevoCuponPersona").value="1";estado.textContent="Cupón creado correctamente.";
- btn.disabled=false;await cargarCupones();
+ try {
+  const codigo=document.getElementById("nuevoCuponCodigo").value.trim().toUpperCase();
+  const tipo=document.getElementById("nuevoCuponTipo").value;
+  const valor=Number(document.getElementById("nuevoCuponValor").value);
+  const maxRaw=document.getElementById("nuevoCuponMax").value.trim();
+  const persona=Number(document.getElementById("nuevoCuponPersona").value);
+  if(!/^[A-Z0-9_-]{3,40}$/.test(codigo))throw new Error("Usa entre 3 y 40 caracteres: letras, números, guion o guion bajo.");
+  if(!Number.isFinite(valor)||valor<=0||(tipo==="porcentaje"&&valor>100)||!Number.isInteger(persona)||persona<1)throw new Error("Revisa el descuento y los usos por cliente.");
+  const row={codigo,tipo_descuento:tipo,valor_descuento:valor,descripcion:document.getElementById("nuevoCuponDescripcion").value.trim()||null,usos_maximos:maxRaw?Number(maxRaw):null,usos_por_cliente:persona,creado_por:ADMIN_ID};
+  if(row.usos_maximos!==null&&(!Number.isInteger(row.usos_maximos)||row.usos_maximos<1))throw new Error("Los usos máximos deben ser un número entero positivo.");
+  const {data,error}=await db.from("cupones").insert(row).select("id").single();
+  if(error)throw error;
+  this.reset();document.getElementById("nuevoCuponPersona").value="1";
+  try { await sincronizarCuponEnSheets(data.id); estado.textContent="Cupón creado y sincronizado con Google Sheets."; }
+  catch(syncError) { estado.textContent=syncError.message; }
+  await cargarCupones();
+ } catch(error) {
+  estado.textContent="No se pudo crear el cupón: "+error.message;
+ } finally { btn.disabled=false; }
 });
 document.getElementById("recargarCupones").addEventListener("click",cargarCupones);
 

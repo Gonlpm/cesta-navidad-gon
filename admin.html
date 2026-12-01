@@ -83,6 +83,29 @@ th{background:#f0eee6}
 </div>
 
 <div class="card">
+<h2>🎟️ Gestión de códigos y cupones</h2>
+<p>Crea descuentos por porcentaje o por importe. Puedes limitar el número total de usos y los usos por cliente.</p>
+<form id="formCupon">
+<label for="nuevoCuponCodigo">Código del cupón</label><input id="nuevoCuponCodigo" maxlength="40" placeholder="Ej. GON-NAVIDAD50" required>
+<label for="nuevoCuponTipo">Tipo de descuento</label>
+<select id="nuevoCuponTipo" style="padding:12px;width:100%;margin:8px 0;border:1px solid #ccc;border-radius:7px">
+<option value="porcentaje">Porcentaje (%)</option><option value="importe">Importe fijo (€)</option>
+</select>
+<label for="nuevoCuponValor">Descuento</label><input id="nuevoCuponValor" type="number" min="0.01" step="0.01" placeholder="Ej. 50" required>
+<label for="nuevoCuponDescripcion">Oferta / descripción</label><input id="nuevoCuponDescripcion" maxlength="160" placeholder="Ej. 50 % de descuento en papeletas">
+<label for="nuevoCuponMax">Usos máximos en total (1 = una sola persona; vacío = ilimitado)</label><input id="nuevoCuponMax" type="number" min="1" step="1" placeholder="Ilimitado">
+<label for="nuevoCuponPersona">Usos máximos por cliente</label><input id="nuevoCuponPersona" type="number" min="1" step="1" value="1" required>
+<button type="submit" id="guardarCupon">CREAR CUPÓN</button>
+<p id="estadoGestionCupon" role="status"></p>
+</form>
+<hr>
+<h3>Cupones creados</h3>
+<button type="button" id="recargarCupones" class="azul">ACTUALIZAR LISTA</button>
+<div style="overflow-x:auto"><table style="min-width:850px"><thead><tr><th>Código</th><th>Oferta</th><th>Descuento</th><th>Usos</th><th>Por cliente</th><th>Estado</th><th>Acciones</th></tr></thead><tbody id="tablaCupones"></tbody></table></div>
+<p class="nota">La base de datos controla los usos para evitar que un cupón se utilice más veces de las permitidas. Si rechazas un pedido, el uso reservado se devuelve.</p>
+</div>
+
+<div class="card">
 <h2>💬 Mensajes directos a clientes</h2>
 <p>Envía mensajes, ofertas o promociones a un cliente usando su código GON. El mensaje aparecerá en su panel de cliente.</p>
 <label for="destinatarioGON">Código de cliente</label>
@@ -401,6 +424,55 @@ document.getElementById("formEntrega").addEventListener("submit",async e=>{
  await cargarEntregas();
 });
 
+async function cargarCupones() {
+ const tablaCupones=document.getElementById("tablaCupones");
+ const estado=document.getElementById("estadoGestionCupon");
+ tablaCupones.replaceChildren();
+ const {data,error}=await db.from("cupones").select("*").order("creado_en",{ascending:false});
+ if(error){estado.textContent="No se pudieron cargar los cupones: "+error.message;return;}
+ (data||[]).forEach(c=>{
+  const tr=document.createElement("tr");
+  const celda=(v)=>{const td=document.createElement("td");td.textContent=v;tr.appendChild(td);return td;};
+  celda(c.codigo);celda(c.descripcion||"—");
+  celda(c.tipo_descuento==="porcentaje"?c.valor_descuento+" %":c.valor_descuento+" €");
+  celda(c.usos_actuales+" / "+(c.usos_maximos===null?"∞":c.usos_maximos));
+  celda(String(c.usos_por_cliente));
+  celda(c.activo?"Activo":"Desactivado");
+  const acciones=celda("");
+  const toggle=document.createElement("button");toggle.textContent=c.activo?"DESACTIVAR":"ACTIVAR";toggle.className="azul";
+  toggle.addEventListener("click",async()=>{
+   const {error}=await db.from("cupones").update({activo:!c.activo}).eq("id",c.id);
+   if(error){estado.textContent="No se pudo actualizar: "+error.message;return;}await cargarCupones();
+  });
+  const borrar=document.createElement("button");borrar.textContent="ELIMINAR";borrar.className="rojo";
+  borrar.addEventListener("click",async()=>{
+   if(!confirm("¿Eliminar el cupón "+c.codigo+"? Se conservará el código registrado en los pedidos, pero se eliminará su historial de usos."))return;
+   const {error}=await db.from("cupones").delete().eq("id",c.id);
+   if(error){estado.textContent="No se pudo eliminar: "+error.message;return;}await cargarCupones();
+  });
+  acciones.append(toggle,borrar);
+ });
+ estado.textContent="Cupones cargados: "+(data||[]).length;
+}
+document.getElementById("formCupon").addEventListener("submit",async function(e){
+ e.preventDefault();const btn=document.getElementById("guardarCupon"),estado=document.getElementById("estadoGestionCupon");
+ btn.disabled=true;estado.textContent="Guardando cupón...";
+ const codigo=document.getElementById("nuevoCuponCodigo").value.trim().toUpperCase();
+ const tipo=document.getElementById("nuevoCuponTipo").value;
+ const valor=Number(document.getElementById("nuevoCuponValor").value);
+ const maxRaw=document.getElementById("nuevoCuponMax").value.trim();
+ const persona=Number(document.getElementById("nuevoCuponPersona").value);
+ if(!/^[A-Z0-9_-]{3,40}$/.test(codigo)){estado.textContent="Usa entre 3 y 40 caracteres: letras, números, guion o guion bajo.";btn.disabled=false;return;}
+ if(!Number.isFinite(valor)||valor<=0||(tipo==="porcentaje"&&valor>100)||!Number.isInteger(persona)||persona<1){estado.textContent="Revisa el descuento y los usos por cliente.";btn.disabled=false;return;}
+ const row={codigo,tipo_descuento:tipo,valor_descuento:valor,descripcion:document.getElementById("nuevoCuponDescripcion").value.trim()||null,usos_maximos:maxRaw?Number(maxRaw):null,usos_por_cliente:persona,creado_por:ADMIN_ID};
+ if(row.usos_maximos!==null&&(!Number.isInteger(row.usos_maximos)||row.usos_maximos<1)){estado.textContent="Los usos máximos deben ser un número entero positivo.";btn.disabled=false;return;}
+ const {error}=await db.from("cupones").insert(row);
+ if(error){estado.textContent="No se pudo crear el cupón: "+error.message;btn.disabled=false;return;}
+ this.reset();document.getElementById("nuevoCuponPersona").value="1";estado.textContent="Cupón creado correctamente.";
+ btn.disabled=false;await cargarCupones();
+});
+document.getElementById("recargarCupones").addEventListener("click",cargarCupones);
+
 async function cargarPedidos(){
 tabla.innerHTML="";
 resumen.textContent="Cargando pedidos...";
@@ -622,6 +694,7 @@ document.getElementById("actualizar").addEventListener("click",cargarPedidos);
 document.getElementById("botonSalir").addEventListener("click",salir);
 
 comprobarSesion();
+setTimeout(cargarCupones,1200);
 
 })();
 </script>

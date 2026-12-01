@@ -119,7 +119,7 @@ async function loadPanel(user){
    });
    filaCodigo.append(codigo,copiar);
    const ayuda=document.createElement("p");ayuda.className="muted";ayuda.textContent="Copia este código y pégalo en la web de seguimiento para consultar el estado de tus papeletas.";
-   const a=document.createElement("a");a.className="btn";a.target="_blank";a.rel="noopener";a.href="https://script.google.com/macros/s/AKfycbw6E_cldHlYzbWADdavE55xu5vBrLFWBlFmpBPx3aosLMNaRHXXQr997A5RsLmRNH8/exec";a.textContent="🌐 Abrir web de seguimiento";
+   const a=document.createElement("a");a.className="btn";a.target="_blank";a.rel="noopener";a.href="https://script.google.com/macros/s/AKfycbw6E_cldHlYzbWADdavE55xu5vBrLFWBlFmpBPx3aosLMNaRHXXQr997A5RsLmRNH8/exec?codigo="+encodeURIComponent(p.codigo_seguimiento);a.textContent="🌐 Abrir web de seguimiento";
    seguimiento.append(etiqueta,filaCodigo,ayuda,a);article.append(seguimiento);
   }
   box.append(article);

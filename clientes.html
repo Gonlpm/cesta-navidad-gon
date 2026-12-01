@@ -102,11 +102,26 @@ async function loadPanel(user){
    "Estado del pago: "+p.estado,
    "Forma de pago: "+(p.metodo_pago||"—"),
    "Papeletas asignadas: "+(Array.isArray(p.numeros_papeletas)&&p.numeros_papeletas.length?p.numeros_papeletas.map(n=>String(n).padStart(4,"0")).join(", "):"Pendientes de confirmación"),
-   "Número de seguimiento: "+(p.codigo_seguimiento||"Pendiente de generación"),
    "Papeleta en papel solicitada: "+(p.solicitar_papel?"Sí":"No")
   ];
   lines.forEach(t=>{const d=document.createElement("p");d.className="dato";d.textContent=t;article.append(d)});
-  if(p.codigo_seguimiento){const a=document.createElement("a");a.className="btn";a.target="_blank";a.rel="noopener";a.href="https://script.google.com/macros/s/AKfycbw6E_cldHlYzbWADdavE55xu5vBrLFWBlFmpBPx3aosLMNaRHXXQr997A5RsLmRNH8/exec?codigo="+encodeURIComponent(p.codigo_seguimiento);a.textContent="Consultar seguimiento";article.append(a)}
+  if(p.codigo_seguimiento){
+   const seguimiento=document.createElement("div");
+   seguimiento.style.cssText="background:#f4f7f1;border:1px solid #dce7d8;border-radius:9px;padding:12px;margin:12px 0";
+   const etiqueta=document.createElement("strong");etiqueta.textContent="🔎 Código de seguimiento";
+   const filaCodigo=document.createElement("div");filaCodigo.style.cssText="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px";
+   const codigo=document.createElement("code");codigo.textContent=p.codigo_seguimiento;codigo.style.cssText="font-size:15px;font-weight:bold;overflow-wrap:anywhere;flex:1;color:#174b35";
+   const copiar=document.createElement("button");copiar.type="button";copiar.textContent="Copiar";
+   copiar.addEventListener("click",async()=>{
+    try{await navigator.clipboard.writeText(p.codigo_seguimiento);copiar.textContent="¡Copiado!";}
+    catch(e){const t=document.createElement("textarea");t.value=p.codigo_seguimiento;document.body.append(t);t.select();document.execCommand("copy");t.remove();copiar.textContent="¡Copiado!";}
+    setTimeout(()=>copiar.textContent="Copiar",1800);
+   });
+   filaCodigo.append(codigo,copiar);
+   const ayuda=document.createElement("p");ayuda.className="muted";ayuda.textContent="Copia este código y pégalo en la web de seguimiento para consultar el estado de tus papeletas.";
+   const a=document.createElement("a");a.className="btn";a.target="_blank";a.rel="noopener";a.href="https://script.google.com/macros/s/AKfycbw6E_cldHlYzbWADdavE55xu5vBrLFWBlFmpBPx3aosLMNaRHXXQr997A5RsLmRNH8/exec";a.textContent="🌐 Abrir web de seguimiento";
+   seguimiento.append(etiqueta,filaCodigo,ayuda,a);article.append(seguimiento);
+  }
   box.append(article);
  });
  }

@@ -182,6 +182,14 @@ Tu pedido quedará pendiente hasta que se compruebe el pago.</p>
 Quiero solicitar también mi papeleta en papel.
 </label>
 
+<label for="codigoCupon">🎟️ Código de cupón o descuento (opcional)</label>
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+<input id="codigoCupon" type="text" maxlength="40" placeholder="Introduce tu código" style="flex:1;min-width:180px">
+<button type="button" id="aplicarCupon" class="verde">APLICAR CUPÓN</button>
+</div>
+<p id="estadoCupon" role="status" style="font-size:14px"></p>
+<p>Subtotal: <span id="subtotalPedido">2,00 €</span></p>
+<p>Descuento: <span id="descuentoPedido">0,00 €</span></p>
 <p>Total: <span class="precio" id="total">2,00 €</span></p>
 <button id="enviar" type="submit">ENVIAR SOLICITUD</button>
 </form>
@@ -506,16 +514,49 @@ const totalTexto = document.getElementById("total");
 
 function actualizarTotal() {
   let cantidad = Number(cantidadInput.value);
-
   if (!Number.isInteger(cantidad) || cantidad < 1) cantidad = 1;
   const maximo = Number(cantidadInput.max) || 1000;
   if (cantidad > maximo) cantidad = maximo;
-
-  totalTexto.textContent =
-    (cantidad * precioActual).toFixed(2).replace(".", ",") + " €";
+  const subtotal = cantidad * precioActual;
+  const descuento = cuponAplicado ? Math.min(subtotal, Number(cuponAplicado.descuento)||0) : 0;
+  document.getElementById("subtotalPedido").textContent = subtotal.toFixed(2).replace(".", ",") + " €";
+  document.getElementById("descuentoPedido").textContent = descuento.toFixed(2).replace(".", ",") + " €";
+  totalTexto.textContent = Math.max(0,subtotal-descuento).toFixed(2).replace(".", ",") + " €";
 }
 
-cantidadInput.addEventListener("input", actualizarTotal);
+let cuponAplicado = null;
+function limpiarCupon(mensaje) {
+  cuponAplicado = null;
+  document.getElementById("codigoCupon").value = "";
+  document.getElementById("estadoCupon").textContent = mensaje || "";
+  actualizarTotal();
+}
+document.getElementById("aplicarCupon").addEventListener("click", async function() {
+  const codigo = document.getElementById("codigoCupon").value.trim().toUpperCase();
+  const estado = document.getElementById("estadoCupon");
+  const boton = this;
+  if (!codigo) { estado.textContent = "Escribe un código de cupón."; return; }
+  boton.disabled = true; estado.textContent = "Comprobando cupón...";
+  try {
+    const {data,error} = await supabaseClient.rpc("validar_cupon", {
+      p_codigo: codigo,
+      p_sorteo: document.getElementById("sorteo").value,
+      p_cantidad: Math.max(1,Number(cantidadInput.value)||1)
+    });
+    if (error) throw error;
+    if (!data || !data.success) throw new Error(data?.error || "Cupón no válido.");
+    cuponAplicado = data;
+    estado.textContent = "✓ Cupón " + data.codigo + " aplicado. " +
+      (data.descripcion ? data.descripcion + " · " : "") +
+      "Descuento: " + Number(data.descuento).toFixed(2).replace(".", ",") + " €.";
+    actualizarTotal();
+  } catch(e) {
+    limpiarCupon("No se pudo aplicar: " + e.message);
+  } finally { boton.disabled = false; }
+});
+
+
+cantidadInput.addEventListener("input", function(){ if(cuponAplicado) limpiarCupon("El cupón se ha quitado porque cambió la cantidad. Vuelve a aplicarlo."); else actualizarTotal(); });
 
 // ENVIAR PEDIDO
 document.getElementById("pedidoForm").addEventListener("submit", async function(event) {
@@ -549,7 +590,8 @@ document.getElementById("pedidoForm").addEventListener("submit", async function(
     p_email: document.getElementById("email").value.trim(),
     p_cantidad: cantidad,
     p_metodo_pago: document.getElementById("pago").value,
-    p_solicitar_papel: document.getElementById("papel").checked
+    p_solicitar_papel: document.getElementById("papel").checked,
+    p_codigo_cupon: cuponAplicado ? cuponAplicado.codigo : null
   };
 
   try {
@@ -573,6 +615,8 @@ document.getElementById("pedidoForm").addEventListener("submit", async function(
       ". Está pendiente de confirmación del pago; todavía no tienes números asignados.";
 
     document.getElementById("pedidoForm").reset();
+    cuponAplicado = null;
+    document.getElementById("estadoCupon").textContent = "";
     cantidadInput.value = 1;
     actualizarTotal();
 

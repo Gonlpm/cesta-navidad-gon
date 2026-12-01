@@ -482,8 +482,7 @@ crearBoton("RECHAZAR","rojo",()=>rechazarPedido(p.id),acciones);
 else if(p.estado==="aprobado"){
 crearBoton("🔄 SINCRONIZAR CON SHEETS","azul",
 ()=>sincronizarPedido(p.id),acciones);
-crearBoton("📧 ENVIAR / REENVIAR JUSTIFICANTE","azul",
-()=>reenviarJustificante(p.id),acciones);
+// El justificante se envía automáticamente al administrador al aprobar.
 }
 else{
 acciones.textContent="Sin acciones";
@@ -513,7 +512,11 @@ const {data:sync,error:syncError}=await db.functions.invoke("sincronizar-pedido"
 if(syncError)throw new Error("Pedido aprobado y papeletas asignadas ("+data.join(", ")+"), pero Google Sheets no se pudo actualizar: "+syncError.message);
 if(!sync||!sync.success)throw new Error("Pedido aprobado, pero Google Sheets no confirmó la sincronización: "+(sync?.error||"error desconocido"));
 
-alert("Compra aprobada.\nNúmeros asignados: "+data.join(", ")+"\nPedido guardado en Google Sheets.");
+let avisoJustificante="Justificante enviado a gonlpm@yahoo.com.";
+const {data:envio,error:errorEnvio}=await db.functions.invoke("enviar-justificante",{body:{pedido_id:id}});
+if(errorEnvio||!envio?.success)avisoJustificante="ATENCIÓN: no se pudo enviar el justificante a gonlpm@yahoo.com: "+(errorEnvio?.message||envio?.error||"error desconocido");
+
+alert("Compra aprobada.\nNúmeros asignados: "+data.join(", ")+"\nPedido guardado en Google Sheets.\n"+avisoJustificante);
 await cargarPedidos();
 }catch(error){mostrarError(error);}
 }
@@ -542,59 +545,6 @@ await cargarPedidos();
 }catch(error){mostrarError(error);}
 }
 
-async function reenviarJustificante(id){
-if(!confirm("¿Quieres enviar el justificante al correo del comprador?"))return;
-
-mensajeGeneral.textContent="Preparando justificante...";
-
-try{
-const {data:sessionData,error:sessionError}=await db.auth.getSession();
-if(sessionError)throw sessionError;
-
-const session=sessionData.session;
-if(!session||session.user.id!==ADMIN_ID){
-throw new Error("La sesión de administrador no es válida.");
-}
-
-const respuesta=await fetch(
-SUPABASE_URL+"/functions/v1/enviar-justificante",
-{
-method:"POST",
-headers:{
-"Content-Type":"application/json",
-"Authorization":"Bearer "+session.access_token,
-"apikey":SUPABASE_KEY
-},
-body:JSON.stringify({pedido_id:id})
-});
-
-const resultado=await respuesta.json();
-
-if(!respuesta.ok||!resultado.success){
-throw new Error(resultado.error||"No se pudo enviar el justificante.");
-}
-
-const codigo=resultado.codigo_seguimiento;
-const destinatario=resultado.destinatario;
-
-mensajeGeneral.textContent=
-"¡Justificante enviado correctamente!"+
-"\nNúmero: "+codigo+
-"\nCorreo del comprador: "+destinatario;
-
-alert(
-"¡Justificante enviado!\n\n"+
-"Número de seguimiento: "+codigo+
-"\nCorreo: "+destinatario
-);
-
-await cargarPedidos();
-
-}catch(error){
-mensajeGeneral.textContent="Error: "+error.message;
-alert("Error al enviar: "+error.message);
-}
-}
 
 async function salir(){
 try{

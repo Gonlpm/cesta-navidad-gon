@@ -554,15 +554,23 @@ document.getElementById("pedidoForm").addEventListener("submit", async function(
 
   try {
     const { data, error } = await supabaseClient.rpc("crear_pedido", datos);
-
     if (error) throw error;
 
-    resultado.style.background = "#e5f4e9";
-    resultado.style.color = "#174b35";
+    // Enviar el pedido recién creado a Google Sheets en el mismo momento.
+    const { data: sincronizacion, error: errorSync } =
+      await supabaseClient.functions.invoke("sincronizar-pedido", { body: { id: data } });
+
+    resultado.style.background = errorSync || !sincronizacion?.success ? "#fff2cc" : "#e5f4e9";
+    resultado.style.color = errorSync || !sincronizacion?.success ? "#7f6000" : "#174b35";
     resultado.textContent =
       "¡Solicitud recibida! Tu referencia es " + data +
-      ". Tu pedido está pendiente de confirmación del pago. " +
-      "Todavía no tienes números de papeleta asignados.";
+      (errorSync || !sincronizacion?.success
+        ? ". Tu pedido está guardado en la web, pero falta sincronizarlo con Google Sheets: " +
+          (errorSync?.message || sincronizacion?.error || "Error de sincronización") +
+          ". Conserva esta referencia y avisa al administrador."
+        : ". Tu pedido también se ha registrado en Google Sheets.") +
+      " Tu código de seguimiento es " + (sincronizacion?.codigo || "consulta tu panel de cliente") +
+      ". Está pendiente de confirmación del pago; todavía no tienes números asignados.";
 
     document.getElementById("pedidoForm").reset();
     cantidadInput.value = 1;

@@ -653,7 +653,7 @@ document.getElementById("buscarFichaCliente").addEventListener("click",async fun
  const estado=document.getElementById("estadoConsultaCliente");
  const resultado=document.getElementById("resultadoFichaCliente");
  resultado.replaceChildren();
- if(!/^GON-\\d{4,}$/.test(codigo)){estado.textContent="Introduce un código válido, por ejemplo GON-0001.";return;}
+ if(!/^GON-\d{4,}$/.test(codigo)){estado.textContent="Introduce un código válido, por ejemplo GON-0001.";return;}
  this.disabled=true;estado.textContent="Buscando ficha y pedidos...";
  try{
   const {data:cliente,error:ce}=await db.from("clientes").select("*").eq("codigo_cliente",codigo).maybeSingle();

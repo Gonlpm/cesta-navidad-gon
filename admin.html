@@ -436,33 +436,55 @@ async function sincronizarCuponEnSheets(id) {
 async function cargarCupones() {
  const tablaCupones=document.getElementById("tablaCupones");
  const estado=document.getElementById("estadoGestionCupon");
+ const boton=document.getElementById("recargarCupones");
+ if(!tablaCupones||!estado) throw new Error("No se encuentra la tabla de cupones en esta página.");
+ if(boton) boton.disabled=true;
+ estado.textContent="Consultando cupones guardados en Supabase...";
  tablaCupones.replaceChildren();
- const {data,error}=await db.from("cupones").select("*").order("creado_en",{ascending:false});
- if(error){estado.textContent="No se pudieron cargar los cupones: "+error.message;return;}
- (data||[]).forEach(c=>{
-  const tr=document.createElement("tr");
-  const celda=(v)=>{const td=document.createElement("td");td.textContent=v;tr.appendChild(td);return td;};
-  celda(c.codigo);celda(c.descripcion||"—");
-  celda(c.tipo_descuento==="porcentaje"?c.valor_descuento+" %":c.valor_descuento+" €");
-  celda(c.usos_actuales+" / "+(c.usos_maximos===null?"∞":c.usos_maximos));
-  celda(String(c.usos_por_cliente));
-  celda(c.activo?"Activo":"Desactivado");
-  const acciones=celda("");
-  const toggle=document.createElement("button");
-  toggle.textContent=c.activo?"DESACTIVAR":"ACTIVAR";
-  toggle.className="azul";
-  toggle.addEventListener("click",async()=>{
-   toggle.disabled=true;
-   const {error:updateError}=await db.from("cupones").update({activo:!c.activo}).eq("id",c.id);
-   if(updateError){estado.textContent="No se pudo actualizar: "+updateError.message;toggle.disabled=false;return;}
-   try { await sincronizarCuponEnSheets(c.id); estado.textContent="Estado actualizado y sincronizado con Google Sheets."; }
-   catch(e) { estado.textContent=e.message; }
-   await cargarCupones();
+ try {
+  const {data,error}=await db.from("cupones")
+   .select("id,codigo,descripcion,tipo_descuento,valor_descuento,usos_actuales,usos_maximos,usos_por_cliente,activo,creado_en")
+   .order("creado_en",{ascending:false});
+  if(error) throw error;
+  if(!Array.isArray(data)) throw new Error("Supabase no devolvió una lista de cupones.");
+  if(data.length===0) {
+   const tr=document.createElement("tr"),td=document.createElement("td");
+   td.colSpan=7;td.textContent="No hay cupones guardados en Supabase.";
+   tr.appendChild(td);tablaCupones.appendChild(tr);
+  }
+  data.forEach(c=>{
+   const tr=document.createElement("tr");
+   const celda=v=>{const td=document.createElement("td");td.textContent=v;tr.appendChild(td);return td;};
+   celda(c.codigo);celda(c.descripcion||"—");
+   celda(c.tipo_descuento==="porcentaje"?Number(c.valor_descuento)+" %":Number(c.valor_descuento)+" €");
+   celda(String(c.usos_actuales??0)+" / "+(c.usos_maximos==null?"∞":c.usos_maximos));
+   celda(String(c.usos_por_cliente??1));
+   celda(c.activo?"Activo":"Desactivado");
+   const acciones=celda("");
+   const toggle=document.createElement("button");
+   toggle.type="button";toggle.textContent=c.activo?"DESACTIVAR":"ACTIVAR";toggle.className="azul";
+   toggle.addEventListener("click",async()=>{
+    toggle.disabled=true;estado.textContent="Actualizando "+c.codigo+"...";
+    try {
+     const {error:updateError}=await db.from("cupones").update({activo:!c.activo}).eq("id",c.id);
+     if(updateError) throw updateError;
+     try { await sincronizarCuponEnSheets(c.id); }
+     catch(syncError) { estado.textContent="Estado actualizado en Supabase, pero Sheets: "+syncError.message; await cargarCupones(); return; }
+     await cargarCupones();
+     estado.textContent="Estado de "+c.codigo+" actualizado correctamente.";
+    } catch(e) { estado.textContent="No se pudo actualizar "+c.codigo+": "+(e.message||e);toggle.disabled=false; }
+   });
+   acciones.appendChild(toggle);tablaCupones.appendChild(tr);
   });
-  acciones.append(toggle);
- });
- estado.textContent="Cupones cargados: "+(data||[]).length;
+  estado.textContent="Cupones cargados desde Supabase: "+data.length+".";
+ } catch(e) {
+  estado.textContent="ERROR AL CARGAR CUPONES: "+(e.message||String(e));
+  const tr=document.createElement("tr"),td=document.createElement("td");
+  td.colSpan=7;td.textContent="No se pudo consultar Supabase: "+(e.message||String(e));
+  tr.appendChild(td);tablaCupones.appendChild(tr);
+ } finally { if(boton) boton.disabled=false; }
 }
+
 document.getElementById("formCupon").addEventListener("submit",async function(e){
  e.preventDefault();
  const btn=document.getElementById("guardarCupon"),estado=document.getElementById("estadoGestionCupon");
@@ -487,7 +509,7 @@ document.getElementById("formCupon").addEventListener("submit",async function(e)
   estado.textContent="No se pudo crear el cupón: "+error.message;
  } finally { btn.disabled=false; }
 });
-document.getElementById("recargarCupones").addEventListener("click",cargarCupones);
+document.getElementById("recargarCupones").addEventListener("click",async()=>{try{await cargarCupones();}catch(e){document.getElementById("estadoGestionCupon").textContent="ERROR: "+(e.message||String(e));}});
 
 async function cargarPedidos(){
 tabla.innerHTML="";

@@ -2,6 +2,41 @@
 <html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mi panel | Cesta de Gon</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f8f5ed;color:#26382e;font-family:Arial,sans-serif}header{background:linear-gradient(120deg,#173d30,#28684b);color:white;text-align:center;padding:28px 15px;border-bottom:4px solid #d6ad58}main{max-width:1050px;margin:24px auto;padding:14px}.card{background:white;border-radius:13px;padding:20px;margin:15px 0;box-shadow:0 3px 12px #0001}button,.btn{display:inline-block;background:#8e1725;color:white;padding:11px 15px;border:0;border-radius:7px;text-decoration:none;cursor:pointer;font-weight:bold;margin:4px}input{display:block;width:100%;padding:12px;margin:8px 0 15px;border:1px solid #ccc;border-radius:7px}.muted{color:#68736c}.pedido{border:1px solid #e5e0d4;padding:15px;border-radius:10px;margin:12px 0;background:#fffdf8}.dato{margin:7px 0;overflow-wrap:anywhere}.pill{display:inline-block;padding:5px 9px;border-radius:20px;background:#edf3ed}.hidden{display:none}nav{text-align:center;padding:12px}nav a{color:#173d30;margin:8px}
+
+/* Diseño ordenado y adaptable del panel */
+main{max-width:980px;margin:26px auto;padding:16px}
+#panel{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+#panel>.card{margin:0;min-width:0}
+#panel>.card:first-child,#panel>.card:nth-child(2),#panel>.card:nth-child(3){grid-column:1/-1}
+#panel>.card:first-child{display:grid;grid-template-columns:1fr auto;gap:6px 18px;align-items:center}
+#panel>.card:first-child h2,#panel>.card:first-child #saludo{grid-column:1/-1}
+#panel>.card:first-child #salir{grid-column:2;grid-row:2/6}
+#pedidoForm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px}
+#pedidoForm>label{display:block;font-weight:600;margin-top:5px}
+#pedidoForm>input,#pedidoForm>select{width:100%;min-width:0;padding:12px;border:1px solid #d8d5cc;border-radius:8px;background:#fff;margin:6px 0 10px}
+#pedidoForm>label[for="sorteo"],#pedidoForm>#sorteo,
+#pedidoForm>label[for="pedidoNombre"],#pedidoForm>#pedidoNombre,
+#pedidoForm>label[for="pedidoTelefono"],#pedidoForm>#pedidoTelefono,
+#pedidoForm>label[for="pedidoEmail"],#pedidoForm>#pedidoEmail,
+#pedidoForm>label[for="codigoCupon"],#pedidoForm>#codigoCupon,
+#pedidoForm>#estadoCupon,#pedidoForm>#resultadoPedido{grid-column:1/-1}
+#pedidoForm>label:has(#papel){grid-column:1/-1;display:flex;gap:9px;align-items:center}
+#pedidoForm #papel{width:18px;height:18px;margin:0}
+#pedidoForm #aplicarCupon{grid-column:1/-1;justify-self:start}
+#pedidoForm>p{margin:4px 0;padding:10px;background:#f8f5ed;border-radius:8px}
+#pedidoForm>#enviarPedido{grid-column:1/-1;width:100%;background:#174b35;padding:15px}
+.seguimiento{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#f5f7f1;border:1px solid #dce7d8;border-radius:10px;padding:12px;margin-top:12px}
+.seguimiento code{font-size:14px;font-weight:bold;overflow-wrap:anywhere;flex:1;color:#174b35}
+#panel h2{color:#174b35;margin-top:0}
+#panel .card{padding:22px}
+@media(max-width:680px){
+ #panel{display:block}
+ #panel>.card{margin:13px 0}
+ #panel>.card:first-child{display:block}
+ #pedidoForm{display:block}
+ #pedidoForm>input,#pedidoForm>select{margin-bottom:12px}
+ nav{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+}
 </style></head><body>
 <header><h1>👤 Mi panel de clientes</h1><p>III Edición · Cesta de Navidad de Gon</p></header>
 <nav><a href="index.html">Volver a la página principal</a> <a href="admin.html">Acceso administrador</a></nav>
@@ -90,81 +125,112 @@ $("recuperar").addEventListener("click",async()=>{
  showError(error?"No se pudo enviar el correo de recuperación.":"Si la cuenta existe, recibirás un enlace para recuperar la contraseña.");
 });
 $("salir").addEventListener("click",async()=>{await db.auth.signOut();await routeSession()});
+
+let panelLoading=false;
+function conTiempo(promise,ms=12000){
+ return Promise.race([promise,new Promise((_,reject)=>setTimeout(()=>reject(new Error("La consulta está tardando demasiado. Comprueba tu conexión e inténtalo de nuevo.")),ms))]);
+}
 async function loadPanel(user){
- $("saludo").textContent="Sesión iniciada: "+(user.email||"");
- $("correo").textContent=user.email||"";
- let {data:c,error:ce}=await db.from("clientes").select("codigo_cliente,nombre,apellidos,email,telefono").eq("auth_user_id",user.id).eq("activo",true).maybeSingle();
- if(ce){$("codigo").textContent="No disponible";$("nombre").textContent=ce.message;return}
- if(!c){
-  const meta=user.user_metadata||{};
-  if(meta.nombre&&meta.apellidos){
-   const {error:pe}=await db.rpc("registrar_cliente",{p_nombre:String(meta.nombre),p_apellidos:String(meta.apellidos),p_telefono:meta.telefono?String(meta.telefono):null});
-   if(pe){$("codigo").textContent="Pendiente de alta";$("nombre").textContent="No se pudo completar el registro: "+pe.message;return}
-   const again=await db.from("clientes").select("codigo_cliente,nombre,apellidos,email,telefono").eq("auth_user_id",user.id).eq("activo",true).maybeSingle();
-   c=again.data;ce=again.error;
-  }
- }
- if(ce){$("codigo").textContent="No disponible";$("nombre").textContent=ce.message;return}
- if(!c){$("codigo").textContent="Pendiente de vinculación";$("nombre").textContent="No se encontró tu ficha de cliente.";return}
- $("codigo").textContent=c.codigo_cliente;$("nombre").textContent=[c.nombre,c.apellidos].filter(Boolean).join(" ");$("pedidoNombre").value=[c.nombre,c.apellidos].filter(Boolean).join(" ");$("pedidoTelefono").value=c.telefono||"";$("pedidoEmail").value=user.email||c.email||"";
- const {data:orders,error:oe}=await db.from("pedidos").select("id,sorteo,cantidad,total,estado,numeros_papeletas,codigo_seguimiento,creado_en,metodo_pago,solicitar_papel").eq("auth_user_id",user.id).order("creado_en",{ascending:false});
- const box=$("compras");box.replaceChildren();
- if(oe){box.textContent="No se pudieron cargar las compras: "+oe.message;}
- else if(!orders?.length){box.textContent="Todavía no tienes compras registradas.";}
- else {
- orders.forEach(p=>{
-  const article=document.createElement("article");article.className="pedido";
-  const h=document.createElement("h3");h.textContent=p.sorteo+" · "+new Date(p.creado_en).toLocaleString("es-ES");article.append(h);
-  const lines=[
-   "Referencia de pedido: "+p.id,
-   "Cantidad: "+p.cantidad+" papeleta(s)",
-   "Importe: "+Number(p.total).toFixed(2)+" €",
-   "Estado del pago: "+p.estado,
-   "Forma de pago: "+(p.metodo_pago||"—"),
-   "Papeletas asignadas: "+(Array.isArray(p.numeros_papeletas)&&p.numeros_papeletas.length?p.numeros_papeletas.map(n=>String(n).padStart(4,"0")).join(", "):"Pendientes de confirmación"),
-   "Papeleta en papel solicitada: "+(p.solicitar_papel?"Sí":"No")
-  ];
-  lines.forEach(t=>{const d=document.createElement("p");d.className="dato";d.textContent=t;article.append(d)});
-  if(p.codigo_seguimiento){
-   const seguimiento=document.createElement("div");
-   seguimiento.style.cssText="background:#f4f7f1;border:1px solid #dce7d8;border-radius:9px;padding:12px;margin:12px 0";
-   const etiqueta=document.createElement("strong");etiqueta.textContent="🔎 Código de seguimiento";
-   const filaCodigo=document.createElement("div");filaCodigo.style.cssText="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px";
-   const codigo=document.createElement("code");codigo.textContent=p.codigo_seguimiento;codigo.style.cssText="font-size:15px;font-weight:bold;overflow-wrap:anywhere;flex:1;color:#174b35";
-   const copiar=document.createElement("button");copiar.type="button";copiar.textContent="Copiar";
-   copiar.addEventListener("click",async()=>{
-    try{await navigator.clipboard.writeText(p.codigo_seguimiento);copiar.textContent="¡Copiado!";}
-    catch(e){const t=document.createElement("textarea");t.value=p.codigo_seguimiento;document.body.append(t);t.select();document.execCommand("copy");t.remove();copiar.textContent="¡Copiado!";}
-    setTimeout(()=>copiar.textContent="Copiar",1800);
-   });
-   filaCodigo.append(codigo,copiar);
-   const ayuda=document.createElement("p");ayuda.className="muted";ayuda.textContent="Copia este código y pégalo en la web de seguimiento para consultar el estado de tus papeletas.";
-   const a=document.createElement("a");a.className="btn";a.target="_blank";a.rel="noopener";a.href="https://script.google.com/macros/s/AKfycbw6E_cldHlYzbWADdavE55xu5vBrLFWBlFmpBPx3aosLMNaRHXXQr997A5RsLmRNH8/exec?codigo="+encodeURIComponent(p.codigo_seguimiento);a.textContent="🌐 Abrir web de seguimiento";
-   seguimiento.append(etiqueta,filaCodigo,ayuda,a);article.append(seguimiento);
-  }
-  box.append(article);
- });
- }
- const mb=$("mensajes");
+ if(panelLoading)return;
+ panelLoading=true;
+ const box=$("compras"),mb=$("mensajes");
+ box.textContent="Cargando tus compras...";
  mb.textContent="Cargando tus mensajes...";
- try {
-  const {data:msgs,error:me}=await db.from("mensajes_clientes")
-   .select("asunto,mensaje,tipo,creado_en")
-   .eq("codigo_cliente",c.codigo_cliente)
-   .order("creado_en",{ascending:false});
-  if(me) throw me;
+ try{
+  $("saludo").textContent="Sesión iniciada: "+(user.email||"");
+  $("correo").textContent=user.email||"";
+  const profile=await conTiempo(db.from("clientes")
+   .select("codigo_cliente,nombre,apellidos,email,telefono")
+   .eq("auth_user_id",user.id).eq("activo",true).maybeSingle());
+  let c=profile.data;
+  if(profile.error)throw new Error("No se pudo cargar tu ficha: "+profile.error.message);
+  if(!c){
+   $("codigo").textContent="Pendiente de vinculación";
+   $("nombre").textContent="No se encontró tu ficha de cliente. Contacta con Gon.";
+   box.textContent="No se pueden mostrar las compras hasta vincular tu ficha.";
+   mb.textContent="No se pueden mostrar los mensajes hasta vincular tu ficha.";
+   return;
+  }
+  $("codigo").textContent=c.codigo_cliente;
+  $("nombre").textContent=[c.nombre,c.apellidos].filter(Boolean).join(" ");
+  $("pedidoNombre").value=[c.nombre,c.apellidos].filter(Boolean).join(" ");
+  $("pedidoTelefono").value=c.telefono||"";
+  $("pedidoEmail").value=user.email||c.email||"";
+
+  const [ordersResult,msgResult]=await Promise.all([
+   conTiempo(db.from("pedidos")
+    .select("id,sorteo,cantidad,total,estado,numeros_papeletas,codigo_seguimiento,creado_en,metodo_pago,solicitar_papel")
+    .eq("auth_user_id",user.id).order("creado_en",{ascending:false}))
+    .then(data=>({kind:"orders",data})).catch(error=>({kind:"orders",error})),
+   conTiempo(db.from("mensajes_clientes")
+    .select("asunto,mensaje,tipo,creado_en")
+    .eq("codigo_cliente",c.codigo_cliente)
+    .order("creado_en",{ascending:false}))
+    .then(data=>({kind:"messages",data})).catch(error=>({kind:"messages",error}))
+  ]);
+
+  box.replaceChildren();
+  if(ordersResult.error){
+   box.textContent="No se pudieron cargar las compras: "+ordersResult.error.message;
+  }else if(ordersResult.data.error){
+   box.textContent="No se pudieron cargar las compras: "+ordersResult.data.error.message;
+  }else{
+   const orders=ordersResult.data.data||[];
+   if(!orders.length)box.textContent="Todavía no tienes compras registradas.";
+   orders.forEach(p=>{
+    const article=document.createElement("article");article.className="pedido";
+    const h=document.createElement("h3");h.textContent=p.sorteo+" · "+new Date(p.creado_en).toLocaleString("es-ES");article.append(h);
+    const lines=[
+     "Referencia: "+p.id,
+     "Cantidad: "+p.cantidad+" papeleta(s)",
+     "Importe: "+Number(p.total).toFixed(2)+" €",
+     "Estado del pago: "+p.estado,
+     "Forma de pago: "+(p.metodo_pago||"—"),
+     "Papeletas asignadas: "+(Array.isArray(p.numeros_papeletas)&&p.numeros_papeletas.length?p.numeros_papeletas.map(n=>String(n).padStart(4,"0")).join(", "):"Pendientes de confirmación"),
+     "Papeleta en papel: "+(p.solicitar_papel?"Sí":"No")
+    ];
+    lines.forEach(t=>{const d=document.createElement("p");d.className="dato";d.textContent=t;article.append(d)});
+    if(p.codigo_seguimiento){
+     const seguimiento=document.createElement("div");seguimiento.className="seguimiento";
+     const etiqueta=document.createElement("strong");etiqueta.textContent="🔎 Código de seguimiento";
+     const codigo=document.createElement("code");codigo.textContent=p.codigo_seguimiento;
+     const copiar=document.createElement("button");copiar.type="button";copiar.textContent="Copiar código";
+     copiar.addEventListener("click",async()=>{
+      try{await navigator.clipboard.writeText(p.codigo_seguimiento);copiar.textContent="¡Copiado!";}
+      catch(e){copiar.textContent="No se pudo copiar";}
+      setTimeout(()=>copiar.textContent="Copiar código",1800);
+     });
+     const a=document.createElement("a");a.className="btn";a.target="_blank";a.rel="noopener";
+     a.href="https://script.google.com/macros/s/AKfycbw6E_cldHlYzbWADdavE55xu5vBrLFWBlFmpBPx3aosLMNaRHXXQr997A5RsLmRNH8/exec?codigo="+encodeURIComponent(p.codigo_seguimiento);
+     a.textContent="Abrir seguimiento";
+     seguimiento.append(etiqueta,codigo,copiar,a);article.append(seguimiento);
+    }
+    box.append(article);
+   });
+  }
+
   mb.replaceChildren();
-  if(!msgs?.length){mb.textContent="Todavía no tienes mensajes. Cuando Gon te envíe uno, aparecerá aquí.";return}
-  msgs.forEach(m=>{
-   const a=document.createElement("article");a.className="pedido";
-   const h=document.createElement("h3");h.textContent=(m.tipo==="oferta"?"🏷️ ":m.tipo==="promocion"?"🎁 ":"💬 ")+m.asunto;
-   const p=document.createElement("p");p.textContent=m.mensaje;
-   const f=document.createElement("small");f.textContent=new Date(m.creado_en).toLocaleString("es-ES");
-   a.append(h,p,f);mb.append(a);
-  });
- } catch(messageError) {
-  mb.textContent="No se pudieron cargar tus mensajes: "+messageError.message;
- }
+  if(msgResult.error){
+   mb.textContent="No se pudieron cargar los mensajes: "+msgResult.error.message;
+  }else if(msgResult.data.error){
+   mb.textContent="No se pudieron cargar los mensajes: "+msgResult.data.error.message;
+  }else{
+   const msgs=msgResult.data.data||[];
+   if(!msgs.length)mb.textContent="Todavía no tienes mensajes. Cuando Gon te envíe uno, aparecerá aquí.";
+   msgs.forEach(m=>{
+    const a=document.createElement("article");a.className="pedido";
+    const h=document.createElement("h3");h.textContent=(m.tipo==="oferta"?"🏷️ ":m.tipo==="promocion"?"🎁 ":"💬 ")+m.asunto;
+    const p=document.createElement("p");p.textContent=m.mensaje;
+    const f=document.createElement("small");f.textContent=new Date(m.creado_en).toLocaleString("es-ES");
+    a.append(h,p,f);mb.append(a);
+   });
+  }
+ }catch(error){
+  $("codigo").textContent="No disponible";
+  $("nombre").textContent=error.message;
+  if(box.textContent.includes("Cargando"))box.textContent="No se pudieron cargar tus compras: "+error.message;
+  if(mb.textContent.includes("Cargando"))mb.textContent="No se pudieron cargar tus mensajes: "+error.message;
+ }finally{panelLoading=false;}
 }
 
 const sorteos={"Chopera 55":{precio:2,max:1000},"C/ Pez Austral 14":{precio:2,max:1000}};

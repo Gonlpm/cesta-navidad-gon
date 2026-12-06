@@ -22,7 +22,27 @@
 <div class="card"><h2>¡Bienvenido/a!</h2><p id="saludo"></p><p class="dato"><b>Código de cliente:</b> <span id="codigo">Cargando...</span></p><p class="dato"><b>Nombre:</b> <span id="nombre">—</span></p><p class="dato"><b>Correo:</b> <span id="correo">—</span></p><p class="dato"><b>Cuenta:</b> <span class="pill">Activa</span></p><button id="salir">Cerrar sesión</button></div>
 <div class="card"><h2>🎟️ Mis compras y papeletas</h2><p class="muted">Aquí puedes consultar el estado, tus números y el seguimiento individual de cada pedido.</p><div id="compras">Cargando...</div></div>
 <div class="card"><h2>💬 Mi bandeja de mensajes</h2><div id="mensajes">Cargando...</div></div>
-<div class="card"><h2>🛍️ Comprar papeletas</h2><p>Las compras se realizan desde la página principal y requieren iniciar sesión.</p><a class="btn" href="index.html#comprar">Ir a comprar papeletas</a></div>
+
+<div class="card"><h2>🛍️ Comprar papeletas</h2>
+<p>Selecciona uno de los dos sorteos independientes y solicita tus papeletas. El pedido quedará pendiente hasta comprobar el pago.</p>
+<form id="pedidoForm">
+<label for="sorteo">Sorteo</label><select id="sorteo" required>
+<option value="Chopera 55">Chopera 55 · Sorteo 25/12/2026</option>
+<option value="C/ Pez Austral 14">C/ Pez Austral 14 · Sorteo 24/12/2026</option>
+</select>
+<label for="pedidoNombre">Nombre y apellidos</label><input id="pedidoNombre" maxlength="120" required>
+<label for="pedidoTelefono">Teléfono</label><input id="pedidoTelefono" type="tel" maxlength="25" required>
+<label for="pedidoEmail">Correo electrónico</label><input id="pedidoEmail" type="email" required readonly>
+<label for="cantidad">Número de papeletas</label><input id="cantidad" type="number" min="1" max="1000" value="1" required>
+<label for="pago">Forma de pago</label><select id="pago"><option>Bizum</option><option>Efectivo</option></select>
+<label><input id="papel" type="checkbox" style="display:inline;width:auto"> Quiero solicitar también mi papeleta en papel.</label>
+<label for="codigoCupon">Código de cupón (opcional)</label><input id="codigoCupon" maxlength="40" placeholder="Introduce tu código">
+<button type="button" id="aplicarCupon">APLICAR CUPÓN</button><p id="estadoCupon" role="status"></p>
+<p>Subtotal: <span id="subtotalPedido">2,00 €</span></p><p>Descuento: <span id="descuentoPedido">0,00 €</span></p>
+<p><strong>Total: <span id="totalPedido">2,00 €</span></strong></p>
+<button id="enviarPedido" type="submit">ENVIAR SOLICITUD</button><p id="resultadoPedido" role="status"></p>
+</form>
+</div>
 </section></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script>
 (function(){
@@ -86,7 +106,7 @@ async function loadPanel(user){
  }
  if(ce){$("codigo").textContent="No disponible";$("nombre").textContent=ce.message;return}
  if(!c){$("codigo").textContent="Pendiente de vinculación";$("nombre").textContent="No se encontró tu ficha de cliente.";return}
- $("codigo").textContent=c.codigo_cliente;$("nombre").textContent=[c.nombre,c.apellidos].filter(Boolean).join(" ");
+ $("codigo").textContent=c.codigo_cliente;$("nombre").textContent=[c.nombre,c.apellidos].filter(Boolean).join(" ");$("pedidoNombre").value=[c.nombre,c.apellidos].filter(Boolean).join(" ");$("pedidoTelefono").value=c.telefono||"";$("pedidoEmail").value=user.email||c.email||"";
  const {data:orders,error:oe}=await db.from("pedidos").select("id,sorteo,cantidad,total,estado,numeros_papeletas,codigo_seguimiento,creado_en,metodo_pago,solicitar_papel").eq("auth_user_id",user.id).order("creado_en",{ascending:false});
  const box=$("compras");box.replaceChildren();
  if(oe){box.textContent="No se pudieron cargar las compras: "+oe.message;}
@@ -146,6 +166,60 @@ async function loadPanel(user){
   mb.textContent="No se pudieron cargar tus mensajes: "+messageError.message;
  }
 }
+
+const sorteos={"Chopera 55":{precio:2,max:1000},"C/ Pez Austral 14":{precio:2,max:1000}};
+let cupon=null;
+function precioPedido(){
+ const s=sorteos[$("sorteo").value],q=Math.max(1,Math.min(s.max,Number($("cantidad").value)||1));
+ $("cantidad").max=String(s.max);
+ const subtotal=q*s.precio,descuento=cupon?Math.min(subtotal,Number(cupon.descuento)||0):0;
+ $("subtotalPedido").textContent=subtotal.toFixed(2).replace(".",",")+" €";
+ $("descuentoPedido").textContent=descuento.toFixed(2).replace(".",",")+" €";
+ $("totalPedido").textContent=(subtotal-descuento).toFixed(2).replace(".",",")+" €";
+ $("pago").replaceChildren(...["Bizum","Efectivo"].map(v=>{const o=document.createElement("option");o.value=v;o.textContent=v;return o;}));
+}
+$("sorteo").value=new URLSearchParams(location.search).get("sorteo")||"Chopera 55";
+if(!sorteos[$("sorteo").value])$("sorteo").value="Chopera 55";
+$("sorteo").addEventListener("change",()=>{cupon=null;$("codigoCupon").value="";$("estadoCupon").textContent="";precioPedido();});
+$("cantidad").addEventListener("input",()=>{cupon=null;$("codigoCupon").value="";$("estadoCupon").textContent="Si cambias la cantidad, vuelve a aplicar el cupón.";precioPedido();});
+$("aplicarCupon").addEventListener("click",async()=>{
+ const codigo=$("codigoCupon").value.trim().toUpperCase();
+ if(!codigo){$("estadoCupon").textContent="Escribe un código de cupón.";return;}
+ $("aplicarCupon").disabled=true;$("estadoCupon").textContent="Comprobando cupón...";
+ try{
+  const {data,error}=await db.rpc("validar_cupon",{p_codigo:codigo,p_sorteo:$("sorteo").value,p_cantidad:Math.max(1,Number($("cantidad").value)||1)});
+  if(error)throw error;if(!data||!data.success)throw new Error(data?.error||"Cupón no válido.");
+  cupon=data;$("estadoCupon").textContent="Cupón aplicado: descuento de "+Number(data.descuento).toFixed(2)+" €.";precioPedido();
+ }catch(e){cupon=null;$("estadoCupon").textContent="No se pudo aplicar: "+e.message;precioPedido();}
+ finally{$("aplicarCupon").disabled=false;}
+});
+$("pedidoForm").addEventListener("submit",async e=>{
+ e.preventDefault();const btn=$("enviarPedido"),out=$("resultadoPedido");
+ const {data:sessionData,error:sessionError}=await db.auth.getSession();
+ if(sessionError||!sessionData.session){out.textContent="Tu sesión ha caducado. Inicia sesión de nuevo.";return;}
+ const cantidad=Number($("cantidad").value),sort=$("sorteo").value;
+ if(!Number.isInteger(cantidad)||cantidad<1||cantidad>1000){out.textContent="Introduce entre 1 y 1.000 papeletas.";return;}
+ btn.disabled=true;out.textContent="Guardando tu solicitud...";
+ try{
+  const {data,error}=await db.rpc("crear_pedido",{
+   p_sorteo:sort,p_nombre:$("pedidoNombre").value.trim(),p_telefono:$("pedidoTelefono").value.trim(),
+   p_email:$("pedidoEmail").value.trim(),p_cantidad:cantidad,p_metodo_pago:$("pago").value,
+   p_solicitar_papel:$("papel").checked,p_codigo_cupon:cupon?cupon.codigo:null
+  });
+  if(error)throw error;
+  let syncMsg="";
+  try{
+   const {data:sync,error:syncError}=await db.functions.invoke("sincronizar-pedido",{body:{id:data}});
+   if(syncError||!sync?.success)syncMsg=" El pedido está guardado en la web, pero falta sincronizar Google Sheets: "+(syncError?.message||sync?.error||"error");
+   else syncMsg=" Código de seguimiento: "+(sync.codigo||"consulta tu panel").
+  }catch(syncError){syncMsg=" El pedido está guardado en la web; la sincronización con Google Sheets está pendiente.";}
+  out.textContent="¡Solicitud recibida! Referencia: "+data+"."+syncMsg+" Está pendiente de confirmación del pago; todavía no tienes números asignados.";
+  $("pedidoForm").reset();cupon=null;precioPedido();await loadPanel((await db.auth.getUser()).data.user);
+ }catch(err){out.textContent="No se pudo guardar el pedido: "+err.message;}
+ finally{btn.disabled=false;}
+});
+precioPedido();
+
 db.auth.onAuthStateChange(()=>{setTimeout(routeSession,0)});routeSession();
 })();
 </script></body></html>

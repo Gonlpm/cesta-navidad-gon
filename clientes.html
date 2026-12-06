@@ -140,7 +140,7 @@ $("registro").addEventListener("submit",async e=>{
    throw new Error(detalle);
   }
   if(!alta||!alta.success)throw new Error(alta?.error||"No se pudo completar el alta.");
-  m.textContent="¡Cuenta creada correctamente! Tu código de cliente es "+alta.codigo_cliente+".";
+  m.textContent="¡Cuenta creada correctamente! Tu código de cliente es "+alta.codigo_cliente+"."+(alta.sheets_sync==="sincronizado"?" Los datos también se han guardado en Google Sheets.":alta.sheets_sync==="pendiente"?" La ficha está creada; la sincronización con Google Sheets queda pendiente.":"");
   $("registro").reset();
   await routeSession();
  }catch(err){

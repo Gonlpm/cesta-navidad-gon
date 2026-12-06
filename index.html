@@ -38,6 +38,33 @@ label{font-weight:bold}
 #resultado{margin-top:16px;padding:12px;border-radius:8px;display:none;overflow-wrap:anywhere}
 footer{background:var(--verde);color:white;text-align:center;padding:25px;margin-top:40px}
 small{color:#6c6257}
+
+/* Sorteos claramente diferenciados para evitar elecciones equivocadas */
+#sorteos{padding:24px 0}
+#sorteos>h2{text-align:center;font-size:30px;margin-bottom:8px}
+#sorteos>.intro-sorteos{text-align:center;max-width:680px;margin:0 auto 22px;color:#554b40;font-size:16px;line-height:1.6}
+#sorteos .cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;align-items:stretch}
+#sorteos .card{position:relative;margin:0;padding:0;overflow:hidden;border:2px solid #d6ad58;box-shadow:0 8px 24px #39220f18;display:flex;flex-direction:column}
+#sorteos .sorteo-cabecera{padding:22px 20px;color:white;text-align:center}
+#sorteos .chopera .sorteo-cabecera{background:linear-gradient(135deg,#174b35,#28684b)}
+#sorteos .pez .sorteo-cabecera{background:linear-gradient(135deg,#781522,#ae3540)}
+#sorteos .sorteo-numero{display:inline-block;border:1px solid #ffffffa6;border-radius:30px;padding:5px 13px;font-size:12px;letter-spacing:1px;font-weight:bold;margin-bottom:9px}
+#sorteos .sorteo-cabecera h3{font-size:25px;margin:4px 0}
+#sorteos .sorteo-cabecera p{margin:7px 0 0;color:#fff}
+#sorteos .sorteo-contenido{padding:20px;display:flex;flex-direction:column;gap:10px;flex:1}
+#sorteos .sorteo-premio{font-size:19px;font-weight:bold;color:#174b35;text-align:center;margin:0 0 4px}
+#sorteos .sorteo-dato{display:flex;gap:10px;align-items:flex-start;padding:11px 12px;border-radius:9px;background:#faf7ef;margin:0;line-height:1.4}
+#sorteos .sorteo-dato strong{min-width:82px;color:#514536}
+#sorteos .sorteo-aviso{font-size:13px;text-align:center;color:#6b392e;background:#fff0e8;border:1px solid #f0c7b9;border-radius:8px;padding:10px;margin:2px 0}
+#sorteos .sorteo-elegir{width:100%;text-align:center;font-size:16px;padding:15px;margin-top:auto;border:2px solid #d6ad58}
+#sorteos .chopera .sorteo-elegir{background:#174b35}
+#sorteos .pez .sorteo-elegir{background:#8e1725}
+#sorteos .sorteo-pie{font-size:12px;text-align:center;color:#62594e;margin:0}
+@media(max-width:680px){
+ #sorteos .cards{grid-template-columns:1fr}
+ #sorteos>h2{font-size:25px}
+ #sorteos .sorteo-cabecera h3{font-size:23px}
+}
 </style>
 </head>
 <body>
@@ -67,27 +94,44 @@ que forman parte de cada cesta.</p>
 </section>
 
 <section id="sorteos">
-<h2>🎁 Nuestros sorteos</h2>
+<h2>🎁 Elige tu sorteo</h2>
+<p class="intro-sorteos">⚠️ Son <strong>dos sorteos independientes</strong>, con fechas y papeletas separadas. Antes de continuar, comprueba bien la dirección del sorteo en el que quieres participar.</p>
 <div class="cards">
-<div class="card">
-<h3>🎄 Chopera 55</h3>
-<p>Premio: Cesta de Navidad</p>
-<p class="precio">2 € por papeleta</p>
-<p>1.000 papeletas disponibles inicialmente.</p>
-<p>Fecha del sorteo: 25 de diciembre de 2026.</p>
-<p>Pagos: Bizum y efectivo.</p>
-<a class="boton verde" href="clientes.html?sorteo=Chopera%2055">Comprar papeletas</a>
+<article class="card chopera">
+<div class="sorteo-cabecera">
+<span class="sorteo-numero">SORTEO 1</span>
+<h3>🎄 CHOPERA 55</h3>
+<p>Participa en el sorteo de esta ubicación</p>
 </div>
+<div class="sorteo-contenido">
+<p class="sorteo-premio">🎁 Cesta de Navidad</p>
+<p class="sorteo-dato"><strong>Precio</strong><span>2 € por papeleta</span></p>
+<p class="sorteo-dato"><strong>Papeletas</strong><span>1.000 inicialmente</span></p>
+<p class="sorteo-dato"><strong>Fecha</strong><span>25 de diciembre de 2026</span></p>
+<p class="sorteo-dato"><strong>Pago</strong><span>Bizum o efectivo</span></p>
+<p class="sorteo-aviso">Estás eligiendo exclusivamente el sorteo de CHOPERA 55.</p>
+<a class="boton sorteo-elegir" href="clientes.html?sorteo=Chopera%2055">ELEGIR CHOPERA 55</a>
+<p class="sorteo-pie">Revisa que pone «Chopera 55» antes de enviar tu pedido.</p>
+</div>
+</article>
 
-<div class="card">
-<h3>🎄 C/ Pez Austral 14</h3>
-<p>Premio: Cesta de Navidad</p>
-<p class="precio">2 € por papeleta</p>
-<p>1.000 papeletas disponibles inicialmente.</p>
-<p>Fecha del sorteo: 24 de diciembre de 2026.</p>
-<p>Pagos: Bizum y efectivo.</p>
-<a class="boton verde" href="clientes.html?sorteo=C%2F%20Pez%20Austral%2014">Comprar papeletas</a>
+<article class="card pez">
+<div class="sorteo-cabecera">
+<span class="sorteo-numero">SORTEO 2</span>
+<h3>🎄 C/ PEZ AUSTRAL 14</h3>
+<p>Participa en el sorteo de esta ubicación</p>
 </div>
+<div class="sorteo-contenido">
+<p class="sorteo-premio">🎁 Cesta de Navidad</p>
+<p class="sorteo-dato"><strong>Precio</strong><span>2 € por papeleta</span></p>
+<p class="sorteo-dato"><strong>Papeletas</strong><span>1.000 inicialmente</span></p>
+<p class="sorteo-dato"><strong>Fecha</strong><span>24 de diciembre de 2026</span></p>
+<p class="sorteo-dato"><strong>Pago</strong><span>Bizum o efectivo</span></p>
+<p class="sorteo-aviso">Estás eligiendo exclusivamente el sorteo de C/ PEZ AUSTRAL 14.</p>
+<a class="boton sorteo-elegir" href="clientes.html?sorteo=C%2F%20Pez%20Austral%2014">ELEGIR C/ PEZ AUSTRAL 14</a>
+<p class="sorteo-pie">Revisa que pone «C/ Pez Austral 14» antes de enviar tu pedido.</p>
+</div>
+</article>
 </div>
 </section>
 

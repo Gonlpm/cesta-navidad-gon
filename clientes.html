@@ -86,12 +86,13 @@ const db=supabase.createClient(URL,KEY),$=id=>document.getElementById(id);
 function showError(t){$("error").textContent=t}
 let altaClienteEnCurso=null;
 async function asegurarFichaCliente(user){
- const {data:ficha,error}=await db.from("clientes").select("codigo_cliente").eq("auth_user_id",user.id).maybeSingle();
+ const {data:ficha,error}=await db.from("clientes").select("codigo_cliente,activo").eq("auth_user_id",user.id).maybeSingle();
  if(error)throw new Error("No se pudo comprobar tu ficha: "+error.message);
+ if(ficha&&!ficha.activo)throw new Error("Tu ficha de cliente está desactivada. Contacta con Gon para revisar el acceso.");
  if(ficha)return;
  const meta=user.user_metadata||{};
  const nombre=String(meta.nombre||"").trim(),apellidos=String(meta.apellidos||"").trim(),telefono=String(meta.telefono||"").trim();
- if(nombre.length<2||apellidos.length<2)throw new Error("Tu cuenta existe, pero falta completar nombre y apellidos para crear tu ficha GON. Contacta con Gon.");
+ if(nombre.length<2||apellidos.length<2)throw new Error("Tu cuenta existe, pero faltan nombre y apellidos para crear tu ficha GON. Contacta con Gon.");
  if(!altaClienteEnCurso){
   altaClienteEnCurso=db.functions.invoke("registrar-cliente",{body:{nombre,apellidos,telefono}})
    .then(({data,error})=>{if(error)throw error;if(!data?.success)throw new Error(data?.error||"No se pudo crear tu ficha de cliente.");return data;})
@@ -120,19 +121,31 @@ $("registro").addEventListener("submit",async e=>{
  try{
   const {data,error}=await db.auth.signUp({email,password,options:{data:{nombre,apellidos,telefono}}});
   if(error)throw error;
-  if(data.session){
-   const {data:alta,error:pe}=await db.functions.invoke("registrar-cliente",{body:{nombre,apellidos,telefono}});
-   if(pe)throw pe;
-   if(!alta||!alta.success)throw new Error(alta?.error||"No se pudo completar el alta.");
-   m.textContent="Cuenta creada. Código GON: "+alta.codigo_cliente+". "+(alta.sheets_sync==="sincronizado"?"Guardado también en Google Sheets.":"Sincronización con Google Sheets pendiente de configuración.");
-   await routeSession();
-  }else{
-   m.textContent="Cuenta creada. Confirma tu correo y después inicia sesión.";
-   $("email").value=email;
+  let session=data.session;
+  // Con Confirm email desactivado Supabase suele devolver sesión inmediatamente.
+  // Si no la devuelve, intentamos iniciar sesión con las credenciales recién creadas.
+  if(!session){
+   const acceso=await db.auth.signInWithPassword({email,password});
+   if(acceso.error||!acceso.data.session){
+    m.textContent="La cuenta se ha creado, pero no se pudo iniciar sesión automáticamente. Vuelve al acceso e inicia sesión con tu correo y contraseña.";
+    $("email").value=email;
+    return;
+   }
+   session=acceso.data.session;
   }
+  const {data:alta,error:pe}=await db.functions.invoke("registrar-cliente",{body:{nombre,apellidos,telefono}});
+  if(pe){
+   let detalle=pe.message||"No se pudo completar el alta.";
+   try{const cuerpo=await pe.context.json();if(cuerpo?.error)detalle=cuerpo.error;}catch(_){}
+   throw new Error(detalle);
+  }
+  if(!alta||!alta.success)throw new Error(alta?.error||"No se pudo completar el alta.");
+  m.textContent="¡Cuenta creada correctamente! Tu código de cliente es "+alta.codigo_cliente+".";
   $("registro").reset();
- }catch(err){m.textContent="No se pudo crear la cuenta: "+err.message}
- finally{b.disabled=false}
+  await routeSession();
+ }catch(err){
+  m.textContent="No se pudo completar el registro: "+(err.message||"Error desconocido");
+ }finally{b.disabled=false}
 });
 $("login").addEventListener("submit",async e=>{
  e.preventDefault();$("entrar").disabled=true;showError("Comprobando...");

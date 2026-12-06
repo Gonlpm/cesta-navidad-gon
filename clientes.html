@@ -211,7 +211,7 @@ $("pedidoForm").addEventListener("submit",async e=>{
   try{
    const {data:sync,error:syncError}=await db.functions.invoke("sincronizar-pedido",{body:{id:data}});
    if(syncError||!sync?.success)syncMsg=" El pedido está guardado en la web, pero falta sincronizar Google Sheets: "+(syncError?.message||sync?.error||"error");
-   else syncMsg=" Código de seguimiento: "+(sync.codigo||"consulta tu panel").
+   else syncMsg=" Código de seguimiento: "+(sync.codigo||"consulta tu panel");
   }catch(syncError){syncMsg=" El pedido está guardado en la web; la sincronización con Google Sheets está pendiente.";}
   out.textContent="¡Solicitud recibida! Referencia: "+data+"."+syncMsg+" Está pendiente de confirmación del pago; todavía no tienes números asignados.";
   $("pedidoForm").reset();cupon=null;precioPedido();await loadPanel((await db.auth.getUser()).data.user);

@@ -84,11 +84,34 @@ main{max-width:980px;margin:26px auto;padding:16px}
 const URL="https://dfbsbbzvxuqypeowtvld.supabase.co",KEY="sb_publishable_TMJmvhwo-K8fnBhAOGEryg_XWHetqoZ",ADMIN="cbcadeb7-e64d-4fe2-b903-1d38e6d34f4d";
 const db=supabase.createClient(URL,KEY),$=id=>document.getElementById(id);
 function showError(t){$("error").textContent=t}
+let altaClienteEnCurso=null;
+async function asegurarFichaCliente(user){
+ const {data:ficha,error}=await db.from("clientes").select("codigo_cliente").eq("auth_user_id",user.id).maybeSingle();
+ if(error)throw new Error("No se pudo comprobar tu ficha: "+error.message);
+ if(ficha)return;
+ const meta=user.user_metadata||{};
+ const nombre=String(meta.nombre||"").trim(),apellidos=String(meta.apellidos||"").trim(),telefono=String(meta.telefono||"").trim();
+ if(nombre.length<2||apellidos.length<2)throw new Error("Tu cuenta existe, pero falta completar nombre y apellidos para crear tu ficha GON. Contacta con Gon.");
+ if(!altaClienteEnCurso){
+  altaClienteEnCurso=db.functions.invoke("registrar-cliente",{body:{nombre,apellidos,telefono}})
+   .then(({data,error})=>{if(error)throw error;if(!data?.success)throw new Error(data?.error||"No se pudo crear tu ficha de cliente.");return data;})
+   .finally(()=>{altaClienteEnCurso=null;});
+ }
+ await altaClienteEnCurso;
+}
 async function routeSession(){
  const {data:{session}}=await db.auth.getSession();
  if(!session){$("acceso").classList.remove("hidden");$("panel").classList.add("hidden");return}
  if(session.user.id===ADMIN){location.replace("admin.html");return}
  $("acceso").classList.add("hidden");$("panel").classList.remove("hidden");
+ try{await asegurarFichaCliente(session.user);}
+ catch(error){
+  $("codigo").textContent="Alta pendiente";
+  $("nombre").textContent=error.message;
+  $("compras").textContent="No se puede cargar el panel hasta completar la ficha de cliente.";
+  $("mensajes").textContent="No se puede cargar la bandeja hasta completar la ficha de cliente.";
+  return;
+ }
  await loadPanel(session.user);
 }
 $("registro").addEventListener("submit",async e=>{

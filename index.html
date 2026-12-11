@@ -146,7 +146,7 @@ que forman parte de cada cesta.</p>
 <h3>Productos · C/ Pez Austral 14</h3>
 <div id="productos-pez" class="productos"></div>
 </div>
-<p class="aviso">Los productos se añadirán a partir del 1 de diciembre.</p>
+<p class="aviso">La lista se irá actualizando conforme se incorporen nuevos productos a cada cesta.</p>
 </section>
 
 <section id="comprar"><h2>🎟️ Comprar papeletas</h2><div class="card"><p>Las compras se realizan exclusivamente desde el panel privado de clientes.</p><a class="boton verde" href="clientes.html">ENTRAR EN MI PANEL Y COMPRAR</a></div></section>
@@ -169,12 +169,18 @@ que forman parte de cada cesta.</p>
 function seleccionarSorteo(nombre) {
   window.location.href = "clientes.html?sorteo=" + encodeURIComponent(nombre);
 }
-const productosChopera=[];
-const productosPez=[];
+const productosChopera=[
+ {nombre:"Milka Caramelo",descripcion:"Tableta de chocolate · 100 g · 1 unidad por cesta"},
+ {nombre:"Milka Oreo Brownie",descripcion:"Tableta de chocolate · 100 g · 1 unidad por cesta"}
+];
+const productosPez=[
+ {nombre:"Milka Caramelo",descripcion:"Tableta de chocolate · 100 g · 1 unidad por cesta"},
+ {nombre:"Milka Oreo Brownie",descripcion:"Tableta de chocolate · 100 g · 1 unidad por cesta"}
+];
 function mostrarProductos(lista,id){
  const cont=document.getElementById(id);
  if(!lista.length){cont.textContent="🎁 Los productos de esta cesta se publicarán próximamente.";return;}
- lista.forEach(p=>{const card=document.createElement("div");card.className="producto";const img=document.createElement("img");img.src=p.imagen;img.alt=p.nombre;const h=document.createElement("h4");h.textContent=p.nombre;const d=document.createElement("p");d.textContent=p.descripcion||"";card.append(img,h,d);cont.append(card);});
+ lista.forEach(p=>{const card=document.createElement("div");card.className="producto";if(p.imagen){const img=document.createElement("img");img.src=p.imagen;img.alt=p.nombre;card.append(img);}const h=document.createElement("h4");h.textContent=p.nombre;const d=document.createElement("p");d.textContent=p.descripcion||"";card.append(h,d);cont.append(card);});
 }
 mostrarProductos(productosChopera,"productos-chopera");
 mostrarProductos(productosPez,"productos-pez");

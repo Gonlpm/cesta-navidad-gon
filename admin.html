@@ -95,6 +95,16 @@ th{background:#f0eee6}
 <button id="nfcActualizarLista" class="azul" type="button">ACTUALIZAR LISTA</button>
 <div style="overflow-x:auto"><table style="min-width:650px"><thead><tr><th>Cliente</th><th>Permiso</th><th>Tarjeta</th><th>Acción</th></tr></thead><tbody id="nfcTablaClientes"></tbody></table></div>
 
+<div class="card" id="gestionProPass">
+<h2>💳 GON PRO PASS · Gestión de saldo</h2>
+<p>Recarga manualmente el saldo de un cliente. El dinero solo debe añadirse después de comprobar que has recibido el importe.</p>
+<label for="proPassCodigo">Código GON del cliente</label><input id="proPassCodigo" placeholder="GON-0004">
+<label for="proPassImporte">Importe a recargar (€)</label><input id="proPassImporte" type="number" min="0.01" max="1000" step="0.01" placeholder="Ej. 10">
+<label for="proPassNota">Concepto (opcional)</label><input id="proPassNota" maxlength="120" placeholder="Recarga manual">
+<button id="proPassRecargar" class="verde" type="button">AÑADIR SALDO PRO PASS</button>
+<p id="proPassEstado" role="status"></p>
+</div>
+
 <div class="card">
 <h2>🎟️ Gestión de códigos y cupones</h2>
 <p>Crea descuentos por porcentaje o por importe. Puedes limitar el número total de usos y los usos por cliente.</p>
@@ -575,6 +585,25 @@ async function cambiarPermisoNfc(enabled){
 document.getElementById("nfcAutorizar").addEventListener("click",()=>cambiarPermisoNfc(true));
 document.getElementById("nfcDesautorizar").addEventListener("click",()=>cambiarPermisoNfc(false));
 document.getElementById("nfcActualizarLista").addEventListener("click",cargarNfcClientes);
+
+document.getElementById("proPassRecargar").addEventListener("click",async()=>{
+ const estado=document.getElementById("proPassEstado"),btn=document.getElementById("proPassRecargar");
+ const codigo=document.getElementById("proPassCodigo").value.trim().toUpperCase();
+ const importe=Number(document.getElementById("proPassImporte").value);
+ const descripcion=document.getElementById("proPassNota").value.trim()||null;
+ if(!/^GON-[0-9]{4,}$/.test(codigo)||!Number.isFinite(importe)||importe<=0||importe>1000){estado.textContent="Revisa el código GON y el importe (máximo 1.000 €).";return;}
+ if(!confirm("¿Has recibido "+importe.toFixed(2)+" € y quieres añadirlos al saldo de "+codigo+"?"))return;
+ btn.disabled=true;estado.textContent="Registrando recarga...";
+ try{
+  const {data,error}=await db.rpc("pro_pass_recargar",{p_codigo:codigo,p_importe:importe,p_descripcion:descripcion});
+  if(error)throw error;
+  estado.textContent="Recarga registrada. Saldo PRO PASS de "+codigo+": "+Number(data).toFixed(2)+" €.";
+  document.getElementById("proPassImporte").value="";
+  document.getElementById("proPassNota").value="";
+ }catch(e){estado.textContent="No se pudo recargar: "+e.message;}
+ finally{btn.disabled=false;}
+});
+
 
 async function cargarPedidos(){
 tabla.innerHTML="";

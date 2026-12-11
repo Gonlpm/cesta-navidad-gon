@@ -83,6 +83,18 @@ th{background:#f0eee6}
 <p id="mensajeGeneral"></p>
 </div>
 
+<div class="card" id="gestionNfc">
+<h2>💳 Tarjetas NFC de clientes</h2>
+<p>Autoriza individualmente qué clientes pueden vincular una tarjeta NFC. Si quitas el permiso, la tarjeta vinculada queda desactivada.</p>
+<label for="nfcCodigoAdmin">Código GON del cliente</label>
+<input id="nfcCodigoAdmin" placeholder="GON-0001" autocomplete="off">
+<button id="nfcAutorizar" class="verde" type="button">PERMITIR VINCULAR TARJETA</button>
+<button id="nfcDesautorizar" class="rojo" type="button">QUITAR PERMISO Y DESACTIVAR TARJETA</button>
+<p id="nfcAdminEstado" role="status"></p>
+<h3>Clientes y permisos NFC</h3>
+<button id="nfcActualizarLista" class="azul" type="button">ACTUALIZAR LISTA</button>
+<div style="overflow-x:auto"><table style="min-width:650px"><thead><tr><th>Cliente</th><th>Permiso</th><th>Tarjeta</th><th>Acción</th></tr></thead><tbody id="nfcTablaClientes"></tbody></table></div>
+
 <div class="card">
 <h2>🎟️ Gestión de códigos y cupones</h2>
 <p>Crea descuentos por porcentaje o por importe. Puedes limitar el número total de usos y los usos por cliente.</p>
@@ -126,17 +138,6 @@ th{background:#f0eee6}
 </div>
 
 
-<div class="card" id="gestionNfc">
-<h2>💳 Tarjetas NFC de clientes</h2>
-<p>Autoriza individualmente qué clientes pueden vincular una tarjeta NFC. Si quitas el permiso, la tarjeta vinculada queda desactivada.</p>
-<label for="nfcCodigoAdmin">Código GON del cliente</label>
-<input id="nfcCodigoAdmin" placeholder="GON-0001" autocomplete="off">
-<button id="nfcAutorizar" class="verde" type="button">PERMITIR VINCULAR TARJETA</button>
-<button id="nfcDesautorizar" class="rojo" type="button">QUITAR PERMISO Y DESACTIVAR TARJETA</button>
-<p id="nfcAdminEstado" role="status"></p>
-<h3>Clientes y permisos NFC</h3>
-<button id="nfcActualizarLista" class="azul" type="button">ACTUALIZAR LISTA</button>
-<div style="overflow-x:auto"><table style="min-width:650px"><thead><tr><th>Cliente</th><th>Permiso</th><th>Tarjeta</th><th>Acción</th></tr></thead><tbody id="nfcTablaClientes"></tbody></table></div>
 </div>
 
 <div class="card" id="consultaCliente">

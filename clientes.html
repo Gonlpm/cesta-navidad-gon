@@ -56,6 +56,12 @@ main{max-width:980px;margin:26px auto;padding:16px}
 <section id="panel" class="hidden">
 <div class="card"><h2>¡Bienvenido/a!</h2><p id="saludo"></p><p class="dato"><b>Código de cliente:</b> <span id="codigo">Cargando...</span></p><p class="dato"><b>Nombre:</b> <span id="nombre">—</span></p><p class="dato"><b>Correo:</b> <span id="correo">—</span></p><p class="dato"><b>Cuenta:</b> <span class="pill">Activa</span></p><button id="salir">Cerrar sesión</button></div>
 
+<div class="card" id="proPassCliente">
+<h2>💳 GON PRO PASS</h2>
+<p class="muted">Tu saldo disponible para futuras compras dentro de la Cesta de Navidad Gon.</p>
+<p style="font-size:30px;font-weight:bold;color:#174b35;margin:12px 0"><span id="proPassSaldo">0,00 €</span></p>
+<p id="proPassClienteEstado" class="muted" role="status">Consultando saldo...</p>
+</div>
 <div class="card hidden" id="tarjetaNfc">
 <h2>💳 Mi tarjeta de cliente GON</h2>
 <p class="muted">Vincula una tarjeta NFC a tu cuenta para identificarte y consultar tus ventajas y datos de cliente.</p>
@@ -270,7 +276,7 @@ async function loadPanel(user){
   $("saludo").textContent="Sesión iniciada: "+(user.email||"");
   $("correo").textContent=user.email||"";
   const profile=await conTiempo(db.from("clientes")
-   .select("codigo_cliente,nombre,apellidos,email,telefono")
+   .select("codigo_cliente,nombre,apellidos,email,telefono,saldo_pro_pass")
    .eq("auth_user_id",user.id).eq("activo",true).maybeSingle());
   let c=profile.data;
   if(profile.error)throw new Error("No se pudo cargar tu ficha: "+profile.error.message);
@@ -282,6 +288,8 @@ async function loadPanel(user){
    return;
   }
   $("codigo").textContent=c.codigo_cliente;
+  $("proPassSaldo").textContent=Number(c.saldo_pro_pass||0).toLocaleString("es-ES",{style:"currency",currency:"EUR"});
+  $("proPassClienteEstado").textContent="Saldo actualizado de tu cuenta PRO PASS.";
   $("nombre").textContent=[c.nombre,c.apellidos].filter(Boolean).join(" ");
   $("pedidoNombre").value=[c.nombre,c.apellidos].filter(Boolean).join(" ");
   $("pedidoTelefono").value=c.telefono||"";

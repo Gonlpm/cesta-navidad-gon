@@ -55,7 +55,7 @@ main{max-width:980px;margin:26px auto;padding:16px}
 </form></details><p id="error" role="status"></p></section>
 <section id="panel" class="hidden">
 <div class="card"><h2>¡Bienvenido/a!</h2><p id="saludo"></p><p class="dato"><b>Código de cliente:</b> <span id="codigo">Cargando...</span></p><p class="dato"><b>Nombre:</b> <span id="nombre">—</span></p><p class="dato"><b>Correo:</b> <span id="correo">—</span></p><p class="dato"><b>Cuenta:</b> <span class="pill">Activa</span></p><button id="salir">Cerrar sesión</button></div>
-<div class="card"><h2>🔗 Vincular GON WALLET</h2><p class="muted">Genera un código desde tu cuenta GON WALLET y pégalo aquí. Debes estar conectado en ambas cuentas.</p><label for="walletChallenge">Código de vinculación de 8 cifras</label><input id="walletChallenge" inputmode="numeric" maxlength="8" placeholder="00000000"><button id="linkWallet">VINCULAR GON WALLET</button><p id="walletLinkMsg" role="status"></p></div>
+
 <div class="card hidden" id="tarjetaNfc">
 <h2>💳 Mi tarjeta de cliente GON</h2>
 <p class="muted">Vincula una tarjeta NFC a tu cuenta para identificarte y consultar tus ventajas y datos de cliente.</p>
@@ -251,7 +251,6 @@ async function identificarTarjetaDeUrl(){
  }
 }
 
-$("linkWallet").addEventListener("click",async()=>{const code=$("walletChallenge").value.trim(),button=$("linkWallet"),status=$("walletLinkMsg");if(!/^\d{8}$/.test(code)){status.textContent="Introduce el código de 8 cifras que aparece en GON WALLET.";return}button.disabled=true;status.textContent="Comprobando y vinculando tu cuenta...";try{const {data,error}=await db.functions.invoke("vincular-gon-wallet",{body:{challenge:code}});if(error){let detail=error.message||"No se pudo completar la vinculación.";try{const body=await error.context.json();if(body?.error)detail=body.error}catch(_){}throw new Error(detail)}if(!data?.success)throw new Error(data?.error||"No se pudo vincular la cuenta.");status.textContent="¡GON WALLET vinculada correctamente con "+data.codigo_cliente+"!";$("walletChallenge").value="";}catch(e){status.textContent=e.message||"Error al vincular GON WALLET."}finally{button.disabled=false}});
 let panelLoading=false;
 function conTiempo(promise,ms=12000){
  return Promise.race([promise,new Promise((_,reject)=>setTimeout(()=>reject(new Error("La consulta está tardando demasiado. Comprueba tu conexión e inténtalo de nuevo.")),ms))]);

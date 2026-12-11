@@ -125,6 +125,20 @@ th{background:#f0eee6}
 <p id="estadoMensajeCliente" role="status"></p>
 </div>
 
+
+<div class="card" id="gestionNfc">
+<h2>💳 Tarjetas NFC de clientes</h2>
+<p>Autoriza individualmente qué clientes pueden vincular una tarjeta NFC. Si quitas el permiso, la tarjeta vinculada queda desactivada.</p>
+<label for="nfcCodigoAdmin">Código GON del cliente</label>
+<input id="nfcCodigoAdmin" placeholder="GON-0001" autocomplete="off">
+<button id="nfcAutorizar" class="verde" type="button">PERMITIR VINCULAR TARJETA</button>
+<button id="nfcDesautorizar" class="rojo" type="button">QUITAR PERMISO Y DESACTIVAR TARJETA</button>
+<p id="nfcAdminEstado" role="status"></p>
+<h3>Clientes y permisos NFC</h3>
+<button id="nfcActualizarLista" class="azul" type="button">ACTUALIZAR LISTA</button>
+<div style="overflow-x:auto"><table style="min-width:650px"><thead><tr><th>Cliente</th><th>Permiso</th><th>Tarjeta</th><th>Acción</th></tr></thead><tbody id="nfcTablaClientes"></tbody></table></div>
+</div>
+
 <div class="card" id="consultaCliente">
 <h2>🔎 Consultar ficha completa por Código GON</h2>
 <p>Introduce un código de cliente para consultar su ficha disponible en Supabase y su historial de pedidos.</p>
@@ -325,6 +339,7 @@ loginMessage.textContent="";
 mostrarPanel(data.user);
 await cargarPedidos();
 await cargarCupones();
+await cargarNfcClientes();
 
 }catch(error){
 loginMessage.textContent="Error de acceso: "+error.message;
@@ -343,6 +358,7 @@ if(data.session.user.id===ADMIN_ID){
 mostrarPanel(data.session.user);
 await cargarPedidos();
 await cargarCupones();
+await cargarNfcClientes();
 }else{
 await db.auth.signOut();
 }
@@ -470,8 +486,10 @@ async function cargarCupones() {
      const {error:updateError}=await db.from("cupones").update({activo:!c.activo}).eq("id",c.id);
      if(updateError) throw updateError;
      try { await sincronizarCuponEnSheets(c.id); }
-     catch(syncError) { estado.textContent="Estado actualizado en Supabase, pero Sheets: "+syncError.message; await cargarCupones(); return; }
+     catch(syncError) { estado.textContent="Estado actualizado en Supabase, pero Sheets: "+syncError.message; await cargarCupones();
+await cargarNfcClientes(); return; }
      await cargarCupones();
+await cargarNfcClientes();
      estado.textContent="Estado de "+c.codigo+" actualizado correctamente.";
     } catch(e) { estado.textContent="No se pudo actualizar "+c.codigo+": "+(e.message||e);toggle.disabled=false; }
    });
@@ -506,11 +524,56 @@ document.getElementById("formCupon").addEventListener("submit",async function(e)
   try { await sincronizarCuponEnSheets(data.id); estado.textContent="Cupón creado y sincronizado con Google Sheets."; }
   catch(syncError) { estado.textContent=syncError.message; }
   await cargarCupones();
+await cargarNfcClientes();
  } catch(error) {
   estado.textContent="No se pudo crear el cupón: "+error.message;
  } finally { btn.disabled=false; }
 });
-document.getElementById("recargarCupones").addEventListener("click",async()=>{try{await cargarCupones();}catch(e){document.getElementById("estadoGestionCupon").textContent="ERROR: "+(e.message||String(e));}});
+document.getElementById("recargarCupones").addEventListener("click",async()=>{try{await cargarCupones();
+await cargarNfcClientes();}catch(e){document.getElementById("estadoGestionCupon").textContent="ERROR: "+(e.message||String(e));}});
+
+
+async function nfcAdminCall(action,payload={}) {
+ const {data,error}=await db.functions.invoke("nfc-clientes",{body:{action,...payload}});
+ if(error){let detail=error.message||"Error de conexión.";try{const body=await error.context.json();if(body?.error)detail=body.error}catch(_){}throw new Error(detail);}
+ if(!data?.success)throw new Error(data?.error||"No se pudo completar la operación.");
+ return data;
+}
+async function cargarNfcClientes(){
+ const estado=document.getElementById("nfcAdminEstado"),tabla=document.getElementById("nfcTablaClientes");
+ if(!tabla)return;
+ estado.textContent="Cargando clientes...";
+ tabla.replaceChildren();
+ try{
+  const data=await nfcAdminCall("admin_list");
+  (data.clients||[]).forEach(c=>{
+   const tr=document.createElement("tr");
+   const nombre=[c.codigo_cliente,c.nombre,c.apellidos].filter(Boolean).join(" · ");
+   const td1=document.createElement("td");td1.textContent=nombre;
+   const td2=document.createElement("td");td2.textContent=c.nfc_habilitado?"Autorizado":"No autorizado";
+   const td3=document.createElement("td");td3.textContent=c.tarjeta_vinculada?"Vinculada":"Sin vincular";
+   const td4=document.createElement("td"),btn=document.createElement("button");
+   btn.className=c.nfc_habilitado?"rojo":"verde";
+   btn.textContent=c.nfc_habilitado?"Quitar permiso":"Autorizar";
+   btn.onclick=async()=>{btn.disabled=true;try{await nfcAdminCall("admin_permission",{codigo_cliente:c.codigo_cliente,enabled:!c.nfc_habilitado});estado.textContent="Permiso actualizado para "+c.codigo_cliente+".";await cargarNfcClientes();}catch(e){estado.textContent=e.message;btn.disabled=false;}};
+   td4.append(btn);tr.append(td1,td2,td3,td4);tabla.append(tr);
+  });
+  estado.textContent="Clientes cargados: "+(data.clients||[]).length+". Puedes autorizar o retirar el permiso individualmente.";
+ }catch(e){estado.textContent="No se pudo cargar la lista NFC: "+e.message;}
+}
+async function cambiarPermisoNfc(enabled){
+ const code=document.getElementById("nfcCodigoAdmin").value.trim().toUpperCase().replace(/\s+/g,"");
+ const estado=document.getElementById("nfcAdminEstado");
+ if(!/^GON-[0-9]{4,}$/.test(code)){estado.textContent="Introduce un código GON válido, por ejemplo GON-0001.";return;}
+ const buttons=["nfcAutorizar","nfcDesautorizar"].map(id=>document.getElementById(id));buttons.forEach(b=>b.disabled=true);
+ estado.textContent=enabled?"Autorizando...":"Retirando permiso y desactivando tarjeta...";
+ try{await nfcAdminCall("admin_permission",{codigo_cliente:code,enabled});estado.textContent=enabled?"La clienta "+code+" ya puede vincular su tarjeta.":"Permiso retirado y tarjeta desactivada para "+code+".";document.getElementById("nfcCodigoAdmin").value="";await cargarNfcClientes();}
+ catch(e){estado.textContent=e.message;}
+ finally{buttons.forEach(b=>b.disabled=false);}
+}
+document.getElementById("nfcAutorizar").addEventListener("click",()=>cambiarPermisoNfc(true));
+document.getElementById("nfcDesautorizar").addEventListener("click",()=>cambiarPermisoNfc(false));
+document.getElementById("nfcActualizarLista").addEventListener("click",cargarNfcClientes);
 
 async function cargarPedidos(){
 tabla.innerHTML="";

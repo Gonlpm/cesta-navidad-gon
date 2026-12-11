@@ -55,7 +55,18 @@ main{max-width:980px;margin:26px auto;padding:16px}
 </form></details><p id="error" role="status"></p></section>
 <section id="panel" class="hidden">
 <div class="card"><h2>¡Bienvenido/a!</h2><p id="saludo"></p><p class="dato"><b>Código de cliente:</b> <span id="codigo">Cargando...</span></p><p class="dato"><b>Nombre:</b> <span id="nombre">—</span></p><p class="dato"><b>Correo:</b> <span id="correo">—</span></p><p class="dato"><b>Cuenta:</b> <span class="pill">Activa</span></p><button id="salir">Cerrar sesión</button></div>
-<div class="card"><h2>🔗 Vincular GON WALLET</h2><p class="muted">Genera un código desde tu cuenta GON WALLET y pégalo aquí. Debes estar conectado en ambas cuentas.</p><label for="walletChallenge">Código de vinculación de 8 cifras</label><input id="walletChallenge" inputmode="numeric" maxlength="8" placeholder="00000000"><button id="linkWallet">VINCULAR GON WALLET</button><p id="walletLinkMsg" role="status"></p></div><div class="card"><h2>🎟️ Mis compras y papeletas</h2><p class="muted">Aquí puedes consultar el estado, tus números y el seguimiento individual de cada pedido.</p><div id="compras">Cargando...</div></div>
+<div class="card"><h2>🔗 Vincular GON WALLET</h2><p class="muted">Genera un código desde tu cuenta GON WALLET y pégalo aquí. Debes estar conectado en ambas cuentas.</p><label for="walletChallenge">Código de vinculación de 8 cifras</label><input id="walletChallenge" inputmode="numeric" maxlength="8" placeholder="00000000"><button id="linkWallet">VINCULAR GON WALLET</button><p id="walletLinkMsg" role="status"></p></div>
+<div class="card hidden" id="tarjetaNfc">
+<h2>💳 Mi tarjeta de cliente GON</h2>
+<p class="muted">Vincula una tarjeta NFC a tu cuenta para identificarte y consultar tus ventajas y datos de cliente.</p>
+<p id="nfcEstadoCliente" role="status">Comprobando permiso NFC...</p>
+<button id="nfcVincular" type="button">📲 VINCULAR TARJETA DE CLIENTE</button>
+<input id="nfcEnlaceManual" readonly class="hidden" aria-label="Enlace para grabar en la tarjeta NFC">
+<button id="nfcCopiarEnlace" type="button" class="hidden">COPIAR ENLACE PARA NFC TOOLS</button>
+<button id="nfcConfirmarManual" type="button" class="hidden">YA HE GRABADO LA TARJETA</button>
+<p class="muted">Si tu móvil no permite grabar NFC desde el navegador, copia el enlace y grábalo en la tarjeta con la aplicación NFC Tools. Al acercar la tarjeta, se abrirá este panel y reconocerá tu cuenta si has iniciado sesión.</p>
+</div>
+<div class="card"><h2>🎟️ Mis compras y papeletas</h2><p class="muted">Aquí puedes consultar el estado, tus números y el seguimiento individual de cada pedido.</p><div id="compras">Cargando...</div></div>
 <div class="card"><h2>💬 Mi bandeja de mensajes</h2><div id="mensajes">Cargando...</div></div>
 
 <div class="card"><h2>🛍️ Comprar papeletas</h2>
@@ -114,6 +125,8 @@ async function routeSession(){
   return;
  }
  await loadPanel(session.user);
+ await cargarEstadoNfc();
+ await identificarTarjetaDeUrl();
 }
 $("registro").addEventListener("submit",async e=>{
  e.preventDefault();const b=$("regBtn"),m=$("regMsg");b.disabled=true;m.textContent="Creando cuenta...";
@@ -161,6 +174,82 @@ $("recuperar").addEventListener("click",async()=>{
  showError(error?"No se pudo enviar el correo de recuperación.":"Si la cuenta existe, recibirás un enlace para recuperar la contraseña.");
 });
 $("salir").addEventListener("click",async()=>{await db.auth.signOut();await routeSession()});
+
+
+async function nfcClienteCall(action,payload={}){
+ const {data,error}=await db.functions.invoke("nfc-clientes",{body:{action,...payload}});
+ if(error){let detail=error.message||"Error de conexión.";try{const body=await error.context.json();if(body?.error)detail=body.error}catch(_){}throw new Error(detail);}
+ if(!data?.success)throw new Error(data?.error||"No se pudo completar la operación.");
+ return data;
+}
+async function cargarEstadoNfc(){
+ const card=$("tarjetaNfc"),status=$("nfcEstadoCliente");
+ if(!card)return;
+ try{
+  const info=await nfcClienteCall("status");
+  card.classList.toggle("hidden",!info.allowed);
+  if(!info.allowed)return;
+  status.textContent=info.linked?"✅ Tu tarjeta ya está vinculada a "+info.codigo_cliente+". Cuando la acerques, se abrirá tu panel y se identificará tu cuenta.":"Gon ha autorizado esta cuenta. Ya puedes vincular tu tarjeta NFC.";
+  $("nfcVincular").classList.toggle("hidden",info.linked);
+ }catch(e){card.classList.add("hidden");}
+}
+function crearTokenNfc(){
+ const bytes=new Uint8Array(32);crypto.getRandomValues(bytes);
+ return Array.from(bytes).map(b=>b.toString(16).padStart(2,"0")).join("");
+}
+async function completarAltaNfc(token){
+ const status=$("nfcEstadoCliente");
+ try{
+  const data=await nfcClienteCall("enroll",{token});
+  status.textContent="🎉 ¡Tarjeta vinculada correctamente a "+data.codigo_cliente+"! Ya puedes utilizarla para identificarte.";
+  $("nfcEnlaceManual").classList.add("hidden");$("nfcCopiarEnlace").classList.add("hidden");$("nfcConfirmarManual").classList.add("hidden");$("nfcVincular").classList.add("hidden");
+ }catch(e){status.textContent=e.message;}
+}
+$("nfcVincular").addEventListener("click",async()=>{
+ const status=$("nfcEstadoCliente"),btn=$("nfcVincular");
+ btn.disabled=true;
+ try{
+  const token=crearTokenNfc();
+  const link=new URL(location.href);link.search="";link.hash="";link.searchParams.set("tarjeta",token);
+  if("NDEFReader" in window){
+   status.textContent="Acerca la tarjeta NFC a la parte trasera del móvil y mantenla quieta...";
+   try{
+    const writer=new NDEFReader();
+    await writer.write({records:[{recordType:"url",data:link.toString()}]});
+    await completarAltaNfc(token);
+   }catch(writeError){
+    $("nfcEnlaceManual").value=link.toString();
+    $("nfcEnlaceManual").classList.remove("hidden");$("nfcCopiarEnlace").classList.remove("hidden");$("nfcConfirmarManual").classList.remove("hidden");
+    status.textContent="No se pudo grabar desde el navegador. Copia el enlace y grábalo con NFC Tools; después pulsa «Ya he grabado la tarjeta».";
+   }
+  }else{
+   $("nfcEnlaceManual").value=link.toString();
+   $("nfcEnlaceManual").classList.remove("hidden");$("nfcCopiarEnlace").classList.remove("hidden");$("nfcConfirmarManual").classList.remove("hidden");
+   status.textContent="Tu navegador no permite grabar NFC directamente. Copia el enlace, escríbelo en la tarjeta con NFC Tools y después confirma aquí.";
+  }
+ }catch(e){status.textContent=e.message||"No se pudo preparar la tarjeta.";}
+ finally{btn.disabled=false;}
+});
+$("nfcCopiarEnlace").addEventListener("click",async()=>{
+ try{await navigator.clipboard.writeText($("nfcEnlaceManual").value);$("nfcEstadoCliente").textContent="Enlace copiado. Ahora grábalo en la tarjeta con NFC Tools.";}
+ catch(e){$("nfcEstadoCliente").textContent="No se pudo copiar. Selecciona y copia el enlace manualmente.";}
+});
+$("nfcConfirmarManual").addEventListener("click",async()=>{
+ try{const token=new URL($("nfcEnlaceManual").value).searchParams.get("tarjeta");if(!token)throw new Error("El enlace no contiene el código de la tarjeta.");await completarAltaNfc(token);}
+ catch(e){$("nfcEstadoCliente").textContent=e.message;}
+});
+async function identificarTarjetaDeUrl(){
+ const token=new URLSearchParams(location.search).get("tarjeta");
+ if(!token)return;
+ const status=$("nfcEstadoCliente");
+ try{
+  const data=await nfcClienteCall("identify",{token});
+  if(status){status.textContent="✅ Tarjeta reconocida. Cuenta identificada: "+data.codigo_cliente+"."; $("tarjetaNfc").classList.remove("hidden");}
+  const clean=new URL(location.href);clean.searchParams.delete("tarjeta");history.replaceState({},document.title,clean.pathname+clean.search+clean.hash);
+ }catch(e){
+  if(status){$("tarjetaNfc").classList.remove("hidden");status.textContent="No se pudo identificar la tarjeta: "+e.message;}
+ }
+}
 
 $("linkWallet").addEventListener("click",async()=>{const code=$("walletChallenge").value.trim(),button=$("linkWallet"),status=$("walletLinkMsg");if(!/^\d{8}$/.test(code)){status.textContent="Introduce el código de 8 cifras que aparece en GON WALLET.";return}button.disabled=true;status.textContent="Comprobando y vinculando tu cuenta...";try{const {data,error}=await db.functions.invoke("vincular-gon-wallet",{body:{challenge:code}});if(error){let detail=error.message||"No se pudo completar la vinculación.";try{const body=await error.context.json();if(body?.error)detail=body.error}catch(_){}throw new Error(detail)}if(!data?.success)throw new Error(data?.error||"No se pudo vincular la cuenta.");status.textContent="¡GON WALLET vinculada correctamente con "+data.codigo_cliente+"!";$("walletChallenge").value="";}catch(e){status.textContent=e.message||"Error al vincular GON WALLET."}finally{button.disabled=false}});
 let panelLoading=false;

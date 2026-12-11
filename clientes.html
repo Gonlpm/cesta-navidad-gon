@@ -124,8 +124,8 @@ async function routeSession(){
   $("mensajes").textContent="No se puede cargar la bandeja hasta completar la ficha de cliente.";
   return;
  }
- await loadPanel(session.user);
  await cargarEstadoNfc();
+ await loadPanel(session.user);
  await identificarTarjetaDeUrl();
 }
 $("registro").addEventListener("submit",async e=>{
@@ -191,7 +191,12 @@ async function cargarEstadoNfc(){
   if(!info.allowed)return;
   status.textContent=info.linked?"✅ Tu tarjeta ya está vinculada a "+info.codigo_cliente+". Cuando la acerques, se abrirá tu panel y se identificará tu cuenta.":"Gon ha autorizado esta cuenta. Ya puedes vincular tu tarjeta NFC.";
   $("nfcVincular").classList.toggle("hidden",info.linked);
- }catch(e){card.classList.add("hidden");}
+ }catch(e){
+  card.classList.remove("hidden");
+  status.textContent="No se pudo comprobar el permiso NFC: "+(e.message||"Error de conexión.")+" Si acabas de recibir autorización, cierra sesión y vuelve a entrar. El botón seguirá oculto hasta verificar el permiso.";
+  $("nfcVincular").classList.add("hidden");
+  $("nfcEnlaceManual").classList.add("hidden");$("nfcCopiarEnlace").classList.add("hidden");$("nfcConfirmarManual").classList.add("hidden");
+ }
 }
 function crearTokenNfc(){
  const bytes=new Uint8Array(32);crypto.getRandomValues(bytes);

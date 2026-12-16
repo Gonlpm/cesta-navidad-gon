@@ -315,7 +315,7 @@ async function identificarTarjetaDeUrl(){
    }catch(error){status.textContent="No se ha realizado el cobro: "+error.message;}
    finally{btn.disabled=false;}
   };
-  reader.onreadingerror=()=>{status.textContent="No se pudo leer la tarjeta. Vuelve a acercarla.";btn.disabled=false;};
+  reader.onreadingerror=()=>{controller.abort();status.textContent="No se pudo leer la tarjeta. Vuelve a acercarla.";btn.disabled=false;};
   try{await reader.scan({signal:controller.signal});}
   catch(error){if(error.name!=="AbortError"){status.textContent="No se pudo iniciar la lectura NFC: "+error.message;btn.disabled=false;}}
  }

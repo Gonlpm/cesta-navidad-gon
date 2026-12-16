@@ -223,7 +223,7 @@ $("nfcVincular").addEventListener("click",async()=>{
  btn.disabled=true;
  try{
   const token=crearTokenNfc();
-  const link=new URL(location.href);link.search="";link.hash="";link.searchParams.set("tarjeta",token);
+  const link=new window.URL(location.href);link.search="";link.hash="";link.searchParams.set("tarjeta",token);
   if("NDEFReader" in window){
    status.textContent="Acerca la tarjeta NFC a la parte trasera del móvil y mantenla quieta...";
    try{
@@ -248,7 +248,7 @@ $("nfcCopiarEnlace").addEventListener("click",async()=>{
  catch(e){$("nfcEstadoCliente").textContent="No se pudo copiar. Selecciona y copia el enlace manualmente.";}
 });
 $("nfcConfirmarManual").addEventListener("click",async()=>{
- try{const token=new URL($("nfcEnlaceManual").value).searchParams.get("tarjeta");if(!token)throw new Error("El enlace no contiene el código de la tarjeta.");await completarAltaNfc(token);}
+ try{const token=new window.URL($("nfcEnlaceManual").value).searchParams.get("tarjeta");if(!token)throw new Error("El enlace no contiene el código de la tarjeta.");await completarAltaNfc(token);}
  catch(e){$("nfcEstadoCliente").textContent=e.message;}
 });
 async function identificarTarjetaDeUrl(){
@@ -260,7 +260,7 @@ async function identificarTarjetaDeUrl(){
    $("tarjetaNfc").classList.remove("hidden");
    status.textContent="✅ Tarjeta reconocida. Cuenta identificada: "+data.codigo_cliente+". Para pagar, utiliza el botón de lectura NFC.";
    $("nfcPagar").classList.toggle("hidden",!localStorage.getItem("gon_pro_pass_pending_order"));
-   const clean=new URL(location.href);clean.searchParams.delete("tarjeta");history.replaceState({},document.title,clean.pathname+clean.search+clean.hash);
+   const clean=new window.URL(location.href);clean.searchParams.delete("tarjeta");history.replaceState({},document.title,clean.pathname+clean.search+clean.hash);
   }catch(e){
    if(status){$("tarjetaNfc").classList.remove("hidden");status.textContent="No se pudo identificar la tarjeta: "+e.message;}
   }
@@ -297,7 +297,7 @@ async function identificarTarjetaDeUrl(){
       }
      }
      if(typeof value==="string"){
-      try{token=new URL(value.trim(),location.origin).searchParams.get("tarjeta");}catch(_){}
+      try{token=new window.URL(value.trim(),location.origin).searchParams.get("tarjeta");}catch(_){}
      }
      if(token)break;
     }

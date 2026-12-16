@@ -664,10 +664,13 @@ crearCelda(fila,p.cantidad);
 crearCelda(fila,p.total+" €");
 crearCelda(fila,p.metodo_pago);
 
-const estado=crearCelda(fila,p.estado);
+const proPassCobrado=p.metodo_pago==="PRO PASS"&&!!p.pro_pass_pagado_en;
+const textoEstado=proPassCobrado&&p.estado==="pendiente"?"PRO PASS PAGADO · PENDIENTE DE APROBACIÓN":p.estado;
+const estado=crearCelda(fila,textoEstado);
 estado.className="estado";
 
 if(p.estado==="aprobado")estado.classList.add("verde-texto");
+if(proPassCobrado)estado.classList.add("verde-texto");
 if(p.estado==="rechazado")estado.classList.add("rojo-texto");
 
 crearCelda(fila,Array.isArray(p.numeros_papeletas)

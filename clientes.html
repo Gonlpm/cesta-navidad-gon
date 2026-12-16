@@ -286,11 +286,18 @@ async function identificarTarjetaDeUrl(){
      if(record.recordType!=="url"&&record.recordType!=="absolute-url")continue;
      let value=record.data;
      if(typeof value!=="string"){
-      if(value instanceof DataView)value=new TextDecoder().decode(value.buffer.slice(value.byteOffset,value.byteOffset+value.byteLength));
-      else if(value instanceof ArrayBuffer)value=new TextDecoder().decode(value);
+      let bytes=null;
+      if(value instanceof DataView)bytes=new Uint8Array(value.buffer,value.byteOffset,value.byteLength);
+      else if(value instanceof ArrayBuffer)bytes=new Uint8Array(value);
+      if(bytes&&bytes.length){
+       const uriPrefixes=["","http://www.","https://www.","http://","https://"];
+       const prefix=bytes[0]<uriPrefixes.length?uriPrefixes[bytes[0]]:null;
+       const rest=new TextDecoder().decode(prefix!==null?bytes.slice(1):bytes);
+       value=prefix!==null?prefix+rest:rest;
+      }
      }
      if(typeof value==="string"){
-      try{token=new URL(value,location.origin).searchParams.get("tarjeta");}catch(_){}
+      try{token=new URL(value.trim(),location.origin).searchParams.get("tarjeta");}catch(_){}
      }
      if(token)break;
     }
@@ -474,7 +481,7 @@ $("pedidoForm").addEventListener("submit",async e=>{
    p_solicitar_papel:$("papel").checked,p_codigo_cupon:cupon?cupon.codigo:null
   });
   if(error)throw error;
-  if(metodo==="PRO PASS")localStorage.setItem("gon_pro_pass_pending_order",data);
+  if(metodo==="PRO PASS"){localStorage.setItem("gon_pro_pass_pending_order",data);$("nfcPagar").classList.remove("hidden");}
   let syncMsg="";
   try{
    const {data:sync,error:syncError}=await db.functions.invoke("sincronizar-pedido",{body:{id:data}});

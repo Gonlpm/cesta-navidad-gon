@@ -440,7 +440,9 @@ function precioPedido(){
  $("subtotalPedido").textContent=subtotal.toFixed(2).replace(".",",")+" €";
  $("descuentoPedido").textContent=descuento.toFixed(2).replace(".",",")+" €";
  $("totalPedido").textContent=(subtotal-descuento).toFixed(2).replace(".",",")+" €";
- $("pago").replaceChildren(...["Bizum","Efectivo"].map(v=>{const o=document.createElement("option");o.value=v;o.textContent=v;return o;}));
+ const pagoActual=$("pago").value;
+ $("pago").replaceChildren(...["Bizum","Efectivo","PRO PASS"].map(v=>{const o=document.createElement("option");o.value=v;o.textContent=v==="PRO PASS"?"💳 PAGAR CON PRO PASS":v;return o;}));
+ $("pago").value=["Bizum","Efectivo","PRO PASS"].includes(pagoActual)?pagoActual:"Bizum";
 }
 $("sorteo").value=new URLSearchParams(location.search).get("sorteo")||"Chopera 55";
 if(!sorteos[$("sorteo").value])$("sorteo").value="Chopera 55";

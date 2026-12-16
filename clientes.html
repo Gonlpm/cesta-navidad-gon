@@ -357,7 +357,7 @@ async function loadPanel(user){
 
   const [ordersResult,msgResult]=await Promise.all([
    conTiempo(db.from("pedidos")
-    .select("id,sorteo,cantidad,total,estado,numeros_papeletas,codigo_seguimiento,creado_en,metodo_pago,solicitar_papel")
+    .select("id,sorteo,cantidad,total,estado,numeros_papeletas,codigo_seguimiento,creado_en,metodo_pago,solicitar_papel,pro_pass_pagado_en")
     .eq("auth_user_id",user.id).order("creado_en",{ascending:false}))
     .then(data=>({kind:"orders",data})).catch(error=>({kind:"orders",error})),
    conTiempo(db.from("mensajes_clientes")
@@ -382,7 +382,8 @@ async function loadPanel(user){
      "Referencia: "+p.id,
      "Cantidad: "+p.cantidad+" papeleta(s)",
      "Importe: "+Number(p.total).toFixed(2)+" €",
-     "Estado del pago: "+p.estado,
+     "Estado del pedido: "+p.estado,
+     "Pago: "+(p.metodo_pago==="PRO PASS"?(p.pro_pass_pagado_en?"Cobrado con tarjeta NFC":"Pendiente de lectura NFC"):(p.estado==="aprobado"?"Confirmado":p.estado==="rechazado"?"Rechazado":"Pendiente de confirmación")),
      "Forma de pago: "+(p.metodo_pago||"—"),
      "Papeletas asignadas: "+(Array.isArray(p.numeros_papeletas)&&p.numeros_papeletas.length?p.numeros_papeletas.map(n=>String(n).padStart(4,"0")).join(", "):"Pendientes de confirmación"),
      "Papeleta en papel: "+(p.solicitar_papel?"Sí":"No")

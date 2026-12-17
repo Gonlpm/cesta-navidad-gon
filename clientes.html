@@ -436,6 +436,9 @@ $("pedidoForm").addEventListener("submit",async e=>{
  const cantidad=Number($("cantidad").value),sort=$("sorteo").value,metodo=$("pago").value;
  if(!Number.isInteger(cantidad)||cantidad<1||cantidad>1000){out.textContent="Introduce entre 1 y 1.000 papeletas.";return;}
  if(metodo==="PRO PASS"){
+  // Exigir una nueva apertura del enlace NFC para cada pago: nunca reutilizar una lectura anterior.
+  tokenTarjetaPendiente=null;
+  $("nfcPagar").classList.add("hidden");
   if(localStorage.getItem("gon_pro_pass_pending_order")){
    out.textContent="Ya tienes un pago PRO PASS pendiente. Acerca la tarjeta NFC para completarlo antes de crear otro pedido.";
    return;
@@ -453,7 +456,7 @@ $("pedidoForm").addEventListener("submit",async e=>{
    p_solicitar_papel:$("papel").checked,p_codigo_cupon:cupon?cupon.codigo:null
   });
   if(error)throw error;
-  if(metodo==="PRO PASS"){localStorage.setItem("gon_pro_pass_pending_order",data);$("nfcPagar").classList.remove("hidden");}
+  if(metodo==="PRO PASS"){localStorage.setItem("gon_pro_pass_pending_order",data);$("nfcPagar").classList.add("hidden");tokenTarjetaPendiente=null;}
   let syncMsg="";
   try{
    const {data:sync,error:syncError}=await db.functions.invoke("sincronizar-pedido",{body:{id:data}});

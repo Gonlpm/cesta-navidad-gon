@@ -65,7 +65,7 @@ main{max-width:980px;margin:26px auto;padding:16px}
 <div class="card hidden" id="tarjetaNfc">
 <h2>💳 Mi tarjeta de cliente GON</h2>
 <p class="muted">Vincula una tarjeta NFC a tu cuenta para identificarte y consultar tus ventajas y datos de cliente.</p>
-<p class="muted" style="font-size:13px">Para pagar con PRO PASS, utiliza Chrome en Android compatible con NFC. La web debe leer la tarjeta físicamente en ese momento; abrir el enlace guardado en la tarjeta no autoriza ningún cobro. En iPhone, Safari no permite esta lectura NFC desde la web.</p>
+<p class="muted" style="font-size:13px">Acerca tu tarjeta NFC al móvil para abrir tu panel. Después, al confirmar el pago, se comprobará el código de tu tarjeta antes de descontar el saldo. En Android también puedes usar la lectura NFC del navegador.</p>
 <p id="nfcEstadoCliente" role="status">Comprobando permiso NFC...</p>
 <button id="nfcVincular" type="button">📲 VINCULAR TARJETA DE CLIENTE</button>
 <input id="nfcEnlaceManual" readonly class="hidden" aria-label="Enlace para grabar en la tarjeta NFC">
@@ -266,27 +266,33 @@ function extraerTokenDeLecturaNfc(records){
   const btn=$("nfcPagar"),status=$("nfcEstadoCliente");
   const pedidoId=localStorage.getItem("gon_pro_pass_pending_order");
   if(!pedidoId){status.textContent="No tienes ningún pago PRO PASS pendiente.";btn.classList.add("hidden");return;}
-  if(!window.isSecureContext||!("NDEFReader" in window)){
-   status.textContent="Este móvil o navegador no permite leer NFC desde la web. Para pagar con PRO PASS necesitas Chrome en un Android compatible. No se ha realizado ningún cobro.";
-   return;
-  }
-  btn.disabled=true;btn.textContent="ACERCA LA TARJETA...";
+  btn.disabled=true;btn.textContent="VALIDANDO TARJETA...";
   const controller=new AbortController();
   try{
-   const reader=new NDEFReader();
-   await reader.scan({signal:controller.signal});
-   status.textContent="📲 Acerca ahora tu tarjeta PRO PASS a la parte trasera del móvil y mantenla quieta...";
-   const token=await new Promise((resolve,reject)=>{
-    const timeout=setTimeout(()=>{controller.abort();reject(new Error("No se ha detectado ninguna tarjeta. No se ha cobrado nada."));},30000);
-    reader.addEventListener("reading",event=>{
-     try{const value=extraerTokenDeLecturaNfc(event.message.records);clearTimeout(timeout);controller.abort();resolve(value);}
-     catch(error){status.textContent=error.message;}
-    },{signal:controller.signal});
-    reader.addEventListener("readingerror",()=>{status.textContent="No se pudo leer la tarjeta. Manténla quieta y vuelve a acercarla.";},{signal:controller.signal});
-   });
-   status.textContent="Tarjeta leída. Verificando que pertenece a tu cuenta...";
+   // iPhone: el toque de la tarjeta abre esta misma página con ?tarjeta=...
+   // Android: también puede usar ese enlace; si no existe, se ofrece lectura Web NFC.
+   let token=new URL(location.href).searchParams.get("tarjeta");
+   if(!token){
+    if(!window.isSecureContext||!("NDEFReader" in window)){
+     throw new Error("Primero acerca la tarjeta NFC para abrir tu panel. En este dispositivo no se puede iniciar una lectura NFC desde el navegador.");
+    }
+    btn.textContent="ACERCA LA TARJETA...";
+    const reader=new NDEFReader();
+    await reader.scan({signal:controller.signal});
+    status.textContent="📲 Acerca ahora tu tarjeta PRO PASS a la parte trasera del móvil y mantenla quieta...";
+    token=await new Promise((resolve,reject)=>{
+     const timeout=setTimeout(()=>{controller.abort();reject(new Error("No se ha detectado ninguna tarjeta. No se ha cobrado nada."));},30000);
+     reader.addEventListener("reading",event=>{
+      try{const value=extraerTokenDeLecturaNfc(event.message.records);clearTimeout(timeout);controller.abort();resolve(value);}
+      catch(error){status.textContent=error.message;}
+     },{signal:controller.signal});
+     reader.addEventListener("readingerror",()=>{status.textContent="No se pudo leer la tarjeta. Manténla quieta y vuelve a acercarla.";},{signal:controller.signal});
+    });
+   }
+   if(!/^[a-f0-9]{64}$/.test(token))throw new Error("El enlace de la tarjeta no es válido.");
+   status.textContent="Tarjeta detectada. Verificando que pertenece a tu cuenta...";
    const verified=await nfcClienteCall("identify",{token});
-   status.textContent="Tarjeta reconocida: "+verified.codigo_cliente+". Autorizando el pago...";
+   status.textContent="Tarjeta reconocida: "+verified.codigo_cliente+". Confirmando el cobro...";
    const result=await nfcClienteCall("pay_order",{token,pedido_id:pedidoId});
    localStorage.removeItem("gon_pro_pass_pending_order");
    const amount=Number(result.payment?.importe||0).toFixed(2).replace(".",",");
@@ -296,9 +302,9 @@ function extraerTokenDeLecturaNfc(records){
    const user=(await db.auth.getUser()).data.user;
    if(user)await loadPanel(user);
   }catch(error){
-   status.textContent="No se ha realizado ningún cobro: "+(error.message||"No se pudo leer la tarjeta.");
+   status.textContent="No se ha realizado ningún cobro: "+(error.message||"No se pudo validar la tarjeta.");
   }finally{
-   controller.abort();btn.disabled=false;btn.textContent="📲 LEER TARJETA NFC Y PAGAR";
+   controller.abort();btn.disabled=false;btn.textContent="📲 CONFIRMAR PAGO CON TARJETA NFC";
   }
  }
  $("nfcPagar").addEventListener("click",leerTarjetaYPagar);
@@ -448,9 +454,15 @@ $("pedidoForm").addEventListener("submit",async e=>{
  const cantidad=Number($("cantidad").value),sort=$("sorteo").value,metodo=$("pago").value;
  if(!Number.isInteger(cantidad)||cantidad<1||cantidad>1000){out.textContent="Introduce entre 1 y 1.000 papeletas.";return;}
  if(metodo==="PRO PASS"){
-  // No crear pedidos PRO PASS en navegadores que no pueden leer una tarjeta NFC real.
-  if(!window.isSecureContext||!("NDEFReader" in window)){
-   out.textContent="El pago PRO PASS con lectura NFC desde la web solo está disponible en Chrome para Android compatible. En este dispositivo no se ha creado ningún pedido ni se ha descontado saldo.";
+  // iPhone: se admite el token recibido al abrir el enlace NFC de la tarjeta.
+  // Android: también puede usar el enlace NFC; sin él, podrá leer la tarjeta con Web NFC.
+  const tokenDesdeTarjeta=new URL(location.href).searchParams.get("tarjeta");
+  if(!tokenDesdeTarjeta&&(!window.isSecureContext||!("NDEFReader" in window))){
+   out.textContent="Acerca primero tu tarjeta NFC para abrir este panel. No se ha creado ningún pedido ni se ha descontado saldo.";
+   return;
+  }
+  if(tokenDesdeTarjeta&&!/^[a-f0-9]{64}$/.test(tokenDesdeTarjeta)){
+   out.textContent="El enlace NFC no es válido. No se ha creado ningún pedido ni se ha descontado saldo.";
    return;
   }
   $("nfcPagar").classList.add("hidden");

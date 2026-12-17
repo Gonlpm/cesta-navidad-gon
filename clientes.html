@@ -258,7 +258,7 @@ async function identificarTarjetaDeUrl(){
   try{
    const data=await nfcClienteCall("identify",{token});
    $("tarjetaNfc").classList.remove("hidden");
-   status.textContent="✅ Tarjeta reconocida. Cuenta identificada: "+data.codigo_cliente+". Para pagar, utiliza el botón de lectura NFC.";
+   tokenTarjetaPendiente=token;\n   status.textContent="✅ Tarjeta reconocida: "+data.codigo_cliente+". Pulsa «CONFIRMAR PAGO CON PRO PASS» para autorizar el cobro.";
    $("nfcPagar").classList.toggle("hidden",!localStorage.getItem("gon_pro_pass_pending_order"));
    const clean=new window.URL(location.href);clean.searchParams.delete("tarjeta");history.replaceState({},document.title,clean.pathname+clean.search+clean.hash);
   }catch(e){
@@ -266,61 +266,28 @@ async function identificarTarjetaDeUrl(){
   }
  }
 
- async function pagarConLecturaNfc(){
+ let tokenTarjetaPendiente=null;
+ async function confirmarPagoConTarjeta(){
   const btn=$("nfcPagar"),status=$("nfcEstadoCliente");
   const pedidoId=localStorage.getItem("gon_pro_pass_pending_order");
   if(!pedidoId){status.textContent="No tienes ningún pago PRO PASS pendiente.";btn.classList.add("hidden");return;}
-  if(!("NDEFReader" in window)){status.textContent="No se pudo iniciar la lectura NFC en este dispositivo.";return;}
+  if(!tokenTarjetaPendiente){status.textContent="Primero acerca la tarjeta NFC para abrir este panel y reconocerla. Después confirma el pago aquí.";return;}
   btn.disabled=true;
-  const controller=new AbortController();
-  const reader=new NDEFReader();
-  let procesando=false;
-  status.textContent="Acerca ahora tu tarjeta NFC al móvil para autorizar el pago.";
-  reader.onreading=async event=>{
-   if(procesando)return;
-   procesando=true;
-   controller.abort();
-   try{
-    let token=null;
-    for(const record of event.message.records){
-     if(record.recordType!=="url"&&record.recordType!=="absolute-url")continue;
-     let value=record.data;
-     if(typeof value!=="string"){
-      let bytes=null;
-      if(value instanceof DataView)bytes=new Uint8Array(value.buffer,value.byteOffset,value.byteLength);
-      else if(value instanceof ArrayBuffer)bytes=new Uint8Array(value);
-      if(bytes&&bytes.length){
-       const uriPrefixes=["","http://www.","https://www.","http://","https://"];
-       const prefix=bytes[0]<uriPrefixes.length?uriPrefixes[bytes[0]]:null;
-       const rest=new TextDecoder().decode(prefix!==null?bytes.slice(1):bytes);
-       value=prefix!==null?prefix+rest:rest;
-      }
-     }
-     if(typeof value==="string"){
-      try{token=new window.URL(value.trim(),location.origin).searchParams.get("tarjeta");}catch(_){}
-     }
-     if(token)break;
-    }
-    if(!token)throw new Error("La tarjeta no contiene un enlace GON válido.");
-    await nfcClienteCall("identify",{token});
-    status.textContent="Tarjeta reconocida. Confirmando el pago...";
-    const result=await nfcClienteCall("pay_order",{token,pedido_id:pedidoId});
-    localStorage.removeItem("gon_pro_pass_pending_order");
-    const amount=Number(result.payment?.importe||0).toFixed(2).replace(".",",");
-    const balance=Number(result.payment?.saldo_restante||0).toFixed(2).replace(".",",");
-    status.textContent="✅ Pago PRO PASS realizado: "+amount+" €. Saldo restante: "+balance+" €.";
-    btn.classList.add("hidden");
-    const user=(await db.auth.getUser()).data.user;
-    if(user)await loadPanel(user);
-   }catch(error){status.textContent="No se ha realizado el cobro: "+error.message;}
-   finally{btn.disabled=false;}
-  };
-  reader.onreadingerror=()=>{controller.abort();status.textContent="No se pudo leer la tarjeta. Vuelve a acercarla.";btn.disabled=false;};
-  try{await reader.scan({signal:controller.signal});}
-  catch(error){if(error.name!=="AbortError"){status.textContent="No se pudo iniciar la lectura NFC: "+error.message;btn.disabled=false;}}
+  status.textContent="Comprobando la tarjeta y autorizando el pago...";
+  try{
+   const result=await nfcClienteCall("pay_order",{token:tokenTarjetaPendiente,pedido_id:pedidoId});
+   localStorage.removeItem("gon_pro_pass_pending_order");
+   tokenTarjetaPendiente=null;
+   const amount=Number(result.payment?.importe||0).toFixed(2).replace(".",",");
+   const balance=Number(result.payment?.saldo_restante||0).toFixed(2).replace(".",",");
+   status.textContent="✅ Pago PRO PASS realizado: "+amount+" €. Saldo restante: "+balance+" €.";
+   btn.classList.add("hidden");
+   const user=(await db.auth.getUser()).data.user;
+   if(user)await loadPanel(user);
+  }catch(error){status.textContent="No se ha realizado el cobro: "+error.message;}
+  finally{btn.disabled=false;}
  }
-
- $("nfcPagar").addEventListener("click",pagarConLecturaNfc);
+ $("nfcPagar").addEventListener("click",confirmarPagoConTarjeta);
 
  let panelLoading=false;
 function conTiempo(promise,ms=12000){
@@ -492,8 +459,8 @@ $("pedidoForm").addEventListener("submit",async e=>{
    else syncMsg=" Código de seguimiento: "+(sync.codigo||"consulta tu panel");
   }catch(syncError){syncMsg=" El pedido está guardado en la web; la sincronización con Google Sheets está pendiente.";}
   if(metodo==="PRO PASS"){
-   out.textContent="Pedido creado, pero todavía NO se ha cobrado. "+syncMsg+" Ahora acerca la tarjeta NFC vinculada a este móvil para autorizar el pago.";
-   $("nfcEstadoCliente").textContent="💳 Tienes un pago PRO PASS pendiente. Acerca ahora tu tarjeta NFC a este móvil para descontar el importe.";
+   out.textContent="Pedido creado, pero todavía NO se ha cobrado. "+syncMsg+" Acerca la tarjeta NFC al móvil. Se abrirá este mismo panel y podrás confirmar el pago.";
+   $("nfcEstadoCliente").textContent="💳 Tienes un pago PRO PASS pendiente. Acerca la tarjeta NFC para reconocerla; el saldo solo se descontará cuando pulses el botón de confirmación.";
    $("tarjetaNfc").classList.remove("hidden");
   }else{
    out.textContent="¡Solicitud recibida! Referencia: "+data+"."+syncMsg+" Está pendiente de confirmación del pago; todavía no tienes números asignados.";

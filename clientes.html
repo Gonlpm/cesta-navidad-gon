@@ -65,13 +65,13 @@ main{max-width:980px;margin:26px auto;padding:16px}
 <div class="card hidden" id="tarjetaNfc">
 <h2>💳 Mi tarjeta de cliente GON</h2>
 <p class="muted">Vincula una tarjeta NFC a tu cuenta para identificarte y consultar tus ventajas y datos de cliente.</p>
-<p class="muted" style="font-size:13px">Acerca tu tarjeta NFC al móvil para abrir tu panel. Después, al confirmar el pago, se comprobará el código de tu tarjeta antes de descontar el saldo. En Android también puedes usar la lectura NFC del navegador.</p>
+<p class="muted" style="font-size:13px">Acerca tu tarjeta NFC al móvil para abrir tu panel. Después, confirma el pago para validar el código y descontar el saldo. Los enlaces NFC estándar se pueden copiar; no son tarjetas criptográficas anti-clonación.</p>
 <p id="nfcEstadoCliente" role="status">Comprobando permiso NFC...</p>
 <button id="nfcVincular" type="button">📲 VINCULAR TARJETA DE CLIENTE</button>
 <input id="nfcEnlaceManual" readonly class="hidden" aria-label="Enlace para grabar en la tarjeta NFC">
 <button id="nfcCopiarEnlace" type="button" class="hidden">COPIAR ENLACE PARA NFC TOOLS</button>
 <button id="nfcConfirmarManual" type="button" class="hidden">YA HE GRABADO LA TARJETA</button>
-<button id="nfcPagar" type="button" class="hidden">📲 LEER TARJETA NFC Y PAGAR</button>
+<button id="nfcPagar" type="button" class="hidden">📲 CONFIRMAR PAGO CON TARJETA NFC</button>
 
 </div>
 <div class="card"><h2>🎟️ Mis compras y papeletas</h2><p class="muted">Aquí puedes consultar el estado, tus números y el seguimiento individual de cada pedido.</p><div id="compras">Cargando...</div></div>
@@ -491,7 +491,7 @@ $("pedidoForm").addEventListener("submit",async e=>{
    else syncMsg=" Código de seguimiento: "+(sync.codigo||"consulta tu panel");
   }catch(syncError){syncMsg=" El pedido está guardado en la web; la sincronización con Google Sheets está pendiente.";}
   if(metodo==="PRO PASS"){
-   out.textContent="Pedido creado, pero todavía NO se ha cobrado. "+syncMsg+" Pulsa LEER TARJETA NFC Y PAGAR y acerca la tarjeta física al móvil. Si no se detecta, no se cobrará nada.";
+   out.textContent="Pedido creado, pero todavía NO se ha cobrado. "+syncMsg+" Pulsa CONFIRMAR PAGO CON TARJETA NFC. En iPhone se utilizará el enlace que acaba de abrir la tarjeta; en Android también puedes acercar la tarjeta para leerla. Si no se valida, no se cobrará nada.";
    $("nfcEstadoCliente").textContent="💳 Tienes un pago PRO PASS pendiente. Pulsa el botón de lectura y acerca la tarjeta física al móvil. El saldo solo se descontará después de una lectura NFC válida.";
    $("tarjetaNfc").classList.remove("hidden");
   }else{

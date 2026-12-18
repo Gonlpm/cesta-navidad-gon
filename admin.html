@@ -287,7 +287,7 @@ alert(error.message||String(error));
 }
 
 function actualizarContador(data){
-const normalizarSorteo=valor=>String(valor??"").toLowerCase().replace(/\\s+/g,"").trim();
+const normalizarSorteo=valor=>String(valor??"").toLowerCase().replace(/\s+/g,"").trim();
 function calcular(nombre,prefijo){
 const clave=normalizarSorteo(nombre);
 const pedidos=data.filter(p=>normalizarSorteo(p.sorteo)===clave);

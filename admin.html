@@ -287,15 +287,18 @@ alert(error.message||String(error));
 }
 
 function actualizarContador(data){
+const normalizarSorteo=valor=>String(valor??"").toLowerCase().replace(/\\s+/g,"").trim();
 function calcular(nombre,prefijo){
-const pedidos=data.filter(p=>p.sorteo===nombre);
+const clave=normalizarSorteo(nombre);
+const pedidos=data.filter(p=>normalizarSorteo(p.sorteo)===clave);
 let reservadas=0,vendidas=0,pendientes=0,aprobados=0,rechazados=0;
 pedidos.forEach(p=>{
 const cantidad=Number(p.cantidad);
+const estado=String(p.estado??"").trim().toLowerCase();
 if(!Number.isFinite(cantidad)||cantidad<0)throw new Error("Cantidad no válida.");
-if(p.estado==="pendiente"){pendientes++;reservadas+=cantidad;}
-else if(p.estado==="aprobado"){aprobados++;vendidas+=cantidad;}
-else if(p.estado==="rechazado"){rechazados++;}
+if(estado==="pendiente"){pendientes++;reservadas+=cantidad;}
+else if(estado==="aprobado"){aprobados++;vendidas+=cantidad;}
+else if(estado==="rechazado"){rechazados++;}
 });
 const disponibles=TOTAL_PAPELETAS-reservadas-vendidas;
 if(disponibles<0)throw new Error("Se supera el límite de 1.000 papeletas en "+nombre+".");

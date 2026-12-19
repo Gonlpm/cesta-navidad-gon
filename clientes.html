@@ -308,7 +308,7 @@ async function loadPanel(user){
   $("saludo").textContent="Sesión iniciada: "+(user.email||"");
   $("correo").textContent=user.email||"";
   const profile=await conTiempo(db.from("clientes")
-   .select("codigo_cliente,nombre,apellidos,email,telefono,saldo_pro_pass,nfc_habilitado")
+   .select("codigo_cliente,nombre,apellidos,email,telefono,saldo_pro_pass,nfc_habilitado,nfc_tarjeta_activa")
    .eq("auth_user_id",user.id).eq("activo",true).maybeSingle());
   let c=profile.data;
   if(profile.error)throw new Error("No se pudo cargar tu ficha: "+profile.error.message);

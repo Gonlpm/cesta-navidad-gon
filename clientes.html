@@ -309,7 +309,8 @@ function extraerTokenDeLecturaNfc(records){
  }
  $("nfcPagar").addEventListener("click",leerTarjetaYPagar);
 
- let panelLoading=false;
+ let proPassActivo=false;
+let panelLoading=false;
 function conTiempo(promise,ms=12000){
  return Promise.race([promise,new Promise((_,reject)=>setTimeout(()=>reject(new Error("La consulta está tardando demasiado. Comprueba tu conexión e inténtalo de nuevo.")),ms))]);
 }
@@ -323,7 +324,7 @@ async function loadPanel(user){
   $("saludo").textContent="Sesión iniciada: "+(user.email||"");
   $("correo").textContent=user.email||"";
   const profile=await conTiempo(db.from("clientes")
-   .select("codigo_cliente,nombre,apellidos,email,telefono,saldo_pro_pass")
+   .select("codigo_cliente,nombre,apellidos,email,telefono,saldo_pro_pass,nfc_habilitado")
    .eq("auth_user_id",user.id).eq("activo",true).maybeSingle());
   let c=profile.data;
   if(profile.error)throw new Error("No se pudo cargar tu ficha: "+profile.error.message);
@@ -335,6 +336,8 @@ async function loadPanel(user){
    return;
   }
   $("codigo").textContent=c.codigo_cliente;
+  proPassActivo=c.nfc_habilitado===true;
+  $("proPassCliente").classList.toggle("hidden",!proPassActivo);
   $("proPassSaldo").textContent=Number(c.saldo_pro_pass||0).toLocaleString("es-ES",{style:"currency",currency:"EUR"});
   $("proPassClienteEstado").textContent="Saldo actualizado de tu cuenta PRO PASS.";
   $("nombre").textContent=[c.nombre,c.apellidos].filter(Boolean).join(" ");
@@ -429,8 +432,9 @@ function precioPedido(){
  $("descuentoPedido").textContent=descuento.toFixed(2).replace(".",",")+" €";
  $("totalPedido").textContent=(subtotal-descuento).toFixed(2).replace(".",",")+" €";
  const pagoActual=$("pago").value;
- $("pago").replaceChildren(...["Bizum","Efectivo","PRO PASS"].map(v=>{const o=document.createElement("option");o.value=v;o.textContent=v==="PRO PASS"?"💳 PAGAR CON PRO PASS":v;return o;}));
- $("pago").value=["Bizum","Efectivo","PRO PASS"].includes(pagoActual)?pagoActual:"Bizum";
+ const opcionesPago=proPassActivo?["Bizum","Efectivo","PRO PASS"]:["Bizum","Efectivo"];
+ $("pago").replaceChildren(...opcionesPago.map(v=>{const o=document.createElement("option");o.value=v;o.textContent=v==="PRO PASS"?"💳 PAGAR CON PRO PASS":v;return o;}));
+ $("pago").value=opcionesPago.includes(pagoActual)?pagoActual:"Bizum";
 }
 $("sorteo").value=new URLSearchParams(location.search).get("sorteo")||"Chopera 55";
 if(!sorteos[$("sorteo").value])$("sorteo").value="Chopera 55";

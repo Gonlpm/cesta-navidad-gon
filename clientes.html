@@ -320,7 +320,8 @@ async function loadPanel(user){
    return;
   }
   $("codigo").textContent=c.codigo_cliente;
-  proPassActivo=c.nfc_habilitado===true;
+  proPassActivo=c.nfc_habilitado===true&&c.nfc_tarjeta_activa===true;
+  precioPedido();
   $("proPassCliente").classList.toggle("hidden",!proPassActivo);
   $("proPassSaldo").textContent=Number(c.saldo_pro_pass||0).toLocaleString("es-ES",{style:"currency",currency:"EUR"});
   $("proPassClienteEstado").textContent="Saldo actualizado de tu cuenta PRO PASS.";

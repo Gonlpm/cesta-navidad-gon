@@ -41,18 +41,39 @@ main{max-width:980px;margin:26px auto;padding:16px}
 <header><h1>👤 Mi panel de clientes</h1><p>III Edición · Cesta de Navidad de Gon</p></header>
 <nav><a href="index.html">Volver a la página principal</a> <a href="admin.html">Acceso administrador</a></nav>
 <main>
-<section id="acceso" class="card"><h2>🔐 Acceso de clientes</h2><p>Inicia sesión con el correo y la contraseña de tu cuenta.</p>
-<form id="login"><label>Correo electrónico</label><input id="email" type="email" autocomplete="username" required><label>Contraseña</label><input id="password" type="password" autocomplete="current-password" required><button id="entrar">INICIAR SESIÓN</button></form>
-<button id="recuperar">He olvidado mi contraseña</button>
-<details style="margin-top:18px"><summary style="cursor:pointer;font-weight:bold">Crear una cuenta nueva</summary>
-<form id="registro" style="margin-top:15px">
+<section id="acceso" class="card">
+<h2>🔐 Acceso de clientes</h2>
+<div id="selectorAcceso">
+<p>Utiliza una sola cuenta para Cesta de Navidad Gon y TIENDA-GON.</p>
+<button type="button" id="mostrarLogin">INICIAR SESIÓN</button>
+<button type="button" id="mostrarRegistro" class="verde">CREAR CUENTA</button>
+</div>
+<div id="vistaLogin" class="hidden">
+<h3>Iniciar sesión</h3>
+<p>Introduce tu correo electrónico o código GON y tu contraseña habitual.</p>
+<form id="login">
+<label>Correo o código de cliente (GON-XXXX)</label><input id="email" type="text" autocomplete="username" placeholder="correo@ejemplo.com o GON-0001" required>
+<label>Contraseña</label><input id="password" type="password" autocomplete="current-password" required>
+<button id="entrar">INICIAR SESIÓN</button>
+</form>
+<button type="button" id="recuperar">He olvidado mi contraseña</button>
+<button type="button" id="volverAccesoLogin" class="verde">VOLVER</button>
+</div>
+<div id="vistaRegistro" class="hidden">
+<h3>Crear cuenta compartida</h3>
+<p>Esta cuenta servirá para Cesta de Navidad Gon y TIENDA-GON. No tendrás que registrarte dos veces.</p>
+<form id="registro">
 <label>Nombre</label><input id="regNombre" maxlength="80" required>
 <label>Apellidos</label><input id="regApellidos" maxlength="100" required>
 <label>Teléfono</label><input id="regTelefono" type="tel" maxlength="25" required>
 <label>Correo electrónico</label><input id="regEmail" type="email" required>
-<label>Contraseña (mínimo 8 caracteres)</label><input id="regPassword" type="password" minlength="8" required>
-<button id="regBtn">CREAR CUENTA</button><p id="regMsg" role="status"></p>
-</form></details><p id="error" role="status"></p></section>
+<label>Contraseña (mínimo 8 caracteres)</label><input id="regPassword" type="password" minlength="8" autocomplete="new-password" required>
+<button id="regBtn">CREAR CUENTA COMPARTIDA</button><p id="regMsg" role="status"></p>
+</form>
+<button type="button" id="volverAccesoRegistro" class="verde">VOLVER</button>
+</div>
+<p id="error" role="status"></p>
+</section>
 <section id="panel" class="hidden">
 <div class="card"><h2>¡Bienvenido/a!</h2><p id="saludo"></p><p class="dato"><b>Código de cliente:</b> <span id="codigo">Cargando...</span></p><p class="dato"><b>Nombre:</b> <span id="nombre">—</span></p><p class="dato"><b>Correo:</b> <span id="correo">—</span></p><p class="dato"><b>Cuenta:</b> <span class="pill">Activa</span></p><button id="salir">Cerrar sesión</button></div>
 
@@ -116,32 +137,36 @@ async function routeSession(){
  }
  await loadPanel(session.user);
 }
+function mostrarVistaAcceso(vista){
+ $("selectorAcceso").classList.toggle("hidden",vista!=="selector");
+ $("vistaLogin").classList.toggle("hidden",vista!=="login");
+ $("vistaRegistro").classList.toggle("hidden",vista!=="registro");
+ showError("");
+}
+$("mostrarLogin").addEventListener("click",()=>mostrarVistaAcceso("login"));
+$("mostrarRegistro").addEventListener("click",()=>mostrarVistaAcceso("registro"));
+$("volverAccesoLogin").addEventListener("click",()=>mostrarVistaAcceso("selector"));
+$("volverAccesoRegistro").addEventListener("click",()=>mostrarVistaAcceso("selector"));
+
+async function llamarAccesoCliente(body){
+ const respuesta=await fetch(URL+"/functions/v1/acceso-cliente",{
+  method:"POST",
+  headers:{"Content-Type":"application/json","apikey":KEY},
+  body:JSON.stringify(body)
+ });
+ const data=await respuesta.json().catch(()=>({success:false,error:"Respuesta no válida del servidor."}));
+ if(!respuesta.ok||!data.success)throw new Error(data.error||"No se pudo completar el acceso.");
+ if(!data.access_token||!data.refresh_token)throw new Error("El servidor no devolvió una sesión completa. Inténtalo de nuevo.");
+ const {error}=await db.auth.setSession({access_token:data.access_token,refresh_token:data.refresh_token});
+ if(error)throw error;
+ return data;
+}
 $("registro").addEventListener("submit",async e=>{
- e.preventDefault();const b=$("regBtn"),m=$("regMsg");b.disabled=true;m.textContent="Creando cuenta...";
+ e.preventDefault();const b=$("regBtn"),m=$("regMsg");b.disabled=true;m.textContent="Creando cuenta compartida...";
  const nombre=$("regNombre").value.trim(),apellidos=$("regApellidos").value.trim(),telefono=$("regTelefono").value.trim(),email=$("regEmail").value.trim().toLowerCase(),password=$("regPassword").value;
  try{
-  const {data,error}=await db.auth.signUp({email,password,options:{data:{nombre,apellidos,telefono}}});
-  if(error)throw error;
-  let session=data.session;
-  // Con Confirm email desactivado Supabase suele devolver sesión inmediatamente.
-  // Si no la devuelve, intentamos iniciar sesión con las credenciales recién creadas.
-  if(!session){
-   const acceso=await db.auth.signInWithPassword({email,password});
-   if(acceso.error||!acceso.data.session){
-    m.textContent="La cuenta se ha creado, pero no se pudo iniciar sesión automáticamente. Vuelve al acceso e inicia sesión con tu correo y contraseña.";
-    $("email").value=email;
-    return;
-   }
-   session=acceso.data.session;
-  }
-  const {data:alta,error:pe}=await db.functions.invoke("registrar-cliente",{body:{nombre,apellidos,telefono}});
-  if(pe){
-   let detalle=pe.message||"No se pudo completar el alta.";
-   try{const cuerpo=await pe.context.json();if(cuerpo?.error)detalle=cuerpo.error;}catch(_){}
-   throw new Error(detalle);
-  }
-  if(!alta||!alta.success)throw new Error(alta?.error||"No se pudo completar el alta.");
-  m.textContent="¡Cuenta creada correctamente! Tu código de cliente es "+alta.codigo_cliente+"."+(alta.sheets_sync==="sincronizado"?" Los datos también se han guardado en Google Sheets.":alta.sheets_sync==="pendiente"?" La ficha está creada; la sincronización con Google Sheets queda pendiente.":"");
+  const alta=await llamarAccesoCliente({action:"register",email,nombre,apellidos,telefono,password});
+  m.textContent="¡Cuenta creada! Tu código de cliente es "+alta.customer.codigo_cliente+". Ya puedes utilizar esta cuenta en Cesta de Navidad Gon y TIENDA-GON.";
   $("registro").reset();
   await routeSession();
  }catch(err){
@@ -149,12 +174,14 @@ $("registro").addEventListener("submit",async e=>{
  }finally{b.disabled=false}
 });
 $("login").addEventListener("submit",async e=>{
- e.preventDefault();$("entrar").disabled=true;showError("Comprobando...");
- const {data,error}=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});
- $("entrar").disabled=false;
- if(error){showError("No se pudo iniciar sesión. Revisa tus datos.");return}
- if(data.user.id===ADMIN){location.replace("admin.html");return}
- await routeSession();
+ e.preventDefault();$("entrar").disabled=true;showError("Comprobando tus datos...");
+ try{
+  await llamarAccesoCliente({action:"login",identifier:$("email").value.trim(),password:$("password").value});
+  showError("");
+  await routeSession();
+ }catch(error){
+  showError(error.message||"No se pudo iniciar sesión. Revisa tus datos.");
+ }finally{$("entrar").disabled=false}
 });
 $("recuperar").addEventListener("click",async()=>{
  const email=$("email").value.trim();if(!email){showError("Escribe tu correo primero.");return}

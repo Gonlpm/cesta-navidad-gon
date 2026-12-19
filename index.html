@@ -169,12 +169,36 @@ que forman parte de cada cesta.</p>
 function seleccionarSorteo(nombre) {
   window.location.href = "clientes.html?sorteo=" + encodeURIComponent(nombre);
 }
-const productosChopera=[];
-const productosPez=[];
+const productosChopera=[
+ {nombre:"Caja de Bombones Pistacho",marca:"Lindt",peso:"200 g"},
+ {nombre:"Tableta de Chocolate Oreo Brownie",marca:"Milka",peso:"100 g"},
+ {nombre:"Tableta de Chocolate Caramelo",marca:"Milka",peso:"100 g"},
+ {nombre:"Mini Panettone de Chocolate",peso:"90 g"},
+ {nombre:"Mini bote de Aceite de Oliva",marca:"Coosur",cantidad:"250 ml"},
+ {nombre:"42 sobres de After Eight en caja",marca:"Nestlé",peso:"200 g"},
+ {nombre:"Bote de Aceitunas Verdes (Aceitunas Sevillanas)",marca:"Escamilla",pesoNeto:"430 g"},
+ {nombre:"Lata de Conserva de Mejillones en Escabeche",marca:"Calvo",contenido:"13/18 piezas",pesoNeto:"115 g"},
+ {nombre:"Caja de 16 galletas de mantequilla francesas",marca:"Saint Aubert",contenido:"16 galletas",pesoNeto:"125 g"},
+ {nombre:"Bolsa de Ositos de Oro",marca:"Haribo",procedencia:"Chuches Gon",peso:"120 g"},
+ {nombre:"Mini Botella de Vino (Crianza 2022 Rioja)",marca:"Beronia",cantidad:"187,5 ml",denominacion:"Denominación de Origen Calificada Rioja",origen:"España"},
+ {nombre:"Sobre de Jamón Ibérico",envasadoPor:"El Escribano",pesoNeto:"111 g"},
+ {nombre:"Queso Brie de Francia",marca:"Silène",origen:"Francia",pesoNeto:"180 g",caducidad:"01/01/2027 18:44"}
+];
+const productosPez=productosChopera.map(p=>({...p}));
 function mostrarProductos(lista,id){
  const cont=document.getElementById(id);
  if(!lista.length){cont.textContent="🎁 Los productos de esta cesta se publicarán próximamente.";return;}
- lista.forEach(p=>{const card=document.createElement("div");card.className="producto";if(p.imagen){const img=document.createElement("img");img.src=p.imagen;img.alt=p.nombre;card.append(img);}const h=document.createElement("h4");h.textContent=p.nombre;const d=document.createElement("p");d.textContent=p.descripcion||"";card.append(h,d);cont.append(card);});
+ lista.forEach(p=>{
+  const card=document.createElement("div");card.className="producto";
+  const h=document.createElement("h4");h.textContent=p.nombre;card.append(h);
+  const datos=[
+   ["Marca",p.marca],["Peso",p.peso],["Peso neto",p.pesoNeto],["Cantidad",p.cantidad],
+   ["Contenido",p.contenido],["Procedencia",p.procedencia],["Denominación",p.denominacion],
+   ["Origen",p.origen],["Envasado por",p.envasadoPor],["Caducidad",p.caducidad]
+  ];
+  datos.forEach(([etiqueta,valor])=>{if(valor){const linea=document.createElement("p");const fuerte=document.createElement("strong");fuerte.textContent=etiqueta+": ";linea.append(fuerte,document.createTextNode(valor));card.append(linea);}});
+  cont.append(card);
+ });
 }
 mostrarProductos(productosChopera,"productos-chopera");
 mostrarProductos(productosPez,"productos-pez");

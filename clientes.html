@@ -65,13 +65,13 @@ main{max-width:980px;margin:26px auto;padding:16px}
 <div class="card hidden" id="tarjetaNfc">
 <h2>💳 Mi tarjeta de cliente GON</h2>
 <p class="muted">Vincula una tarjeta NFC a tu cuenta para identificarte y consultar tus ventajas y datos de cliente.</p>
-<p class="muted" style="font-size:13px">Acerca tu tarjeta NFC al móvil para abrir tu panel. Después, confirma el pago para validar el código y descontar el saldo. Los enlaces NFC estándar se pueden copiar; no son tarjetas criptográficas anti-clonación.</p>
+<p class="muted" style="font-size:13px">Tu tarjeta abre este panel mediante un enlace NFC. Para pagar, inicia sesión, crea el pedido y pulsa CONFIRMAR PAGO. Abrir el enlace nunca descuenta saldo automáticamente. Los enlaces NFC estándar se pueden copiar; no son tarjetas anti-clonación.</p>
 <p id="nfcEstadoCliente" role="status">Comprobando permiso NFC...</p>
 <button id="nfcVincular" type="button">📲 VINCULAR TARJETA DE CLIENTE</button>
 <input id="nfcEnlaceManual" readonly class="hidden" aria-label="Enlace para grabar en la tarjeta NFC">
 <button id="nfcCopiarEnlace" type="button" class="hidden">COPIAR ENLACE PARA NFC TOOLS</button>
 <button id="nfcConfirmarManual" type="button" class="hidden">YA HE GRABADO LA TARJETA</button>
-<button id="nfcPagar" type="button" class="hidden">📲 CONFIRMAR PAGO CON TARJETA NFC</button>
+<button id="nfcPagar" type="button" class="hidden">🔒 CONFIRMAR Y DESCONTAR SALDO PRO PASS</button>
 
 </div>
 <div class="card"><h2>🎟️ Mis compras y papeletas</h2><p class="muted">Aquí puedes consultar el estado, tus números y el seguimiento individual de cada pedido.</p><div id="compras">Cargando...</div></div>
@@ -266,31 +266,17 @@ function extraerTokenDeLecturaNfc(records){
   const btn=$("nfcPagar"),status=$("nfcEstadoCliente");
   const pedidoId=localStorage.getItem("gon_pro_pass_pending_order");
   if(!pedidoId){status.textContent="No tienes ningún pago PRO PASS pendiente.";btn.classList.add("hidden");return;}
-  btn.disabled=true;btn.textContent="VALIDANDO TARJETA...";
-  const controller=new AbortController();
+  const token=new URLSearchParams(location.search).get("tarjeta")||"";
+  if(!/^[a-f0-9]{64}$/.test(token)){
+   status.textContent="No se ha encontrado el código de tu tarjeta. Abre el enlace NFC de tu tarjeta e inicia sesión para continuar. No se ha cobrado nada.";
+   return;
+  }
+  if(!window.confirm("¿Confirmas pagar este pedido con tu saldo PRO PASS? El importe se descontará ahora de tu saldo. Abrir el enlace NFC no realiza ningún cobro."))return;
+  btn.disabled=true;btn.textContent="VALIDANDO Y CONFIRMANDO...";
   try{
-   // El pago exige una lectura NFC en directo desde el navegador.
-   // Un enlace ?tarjeta=... por sí solo no demuestra que la tarjeta esté presente.
-   if(!window.isSecureContext||!("NDEFReader" in window)){
-    throw new Error("Este móvil o navegador no permite leer NFC directamente. Para pagar con PRO PASS utiliza Android con Chrome y NFC activado. No se ha cobrado nada.");
-   }
-   let token;
-   btn.textContent="ACERCA LA TARJETA...";
-   const reader=new NDEFReader();
-   await reader.scan({signal:controller.signal});
-   status.textContent="📲 Acerca ahora la tarjeta PRO PASS a la parte trasera del móvil y mantenla quieta...";
-   token=await new Promise((resolve,reject)=>{
-    const timeout=setTimeout(()=>{controller.abort();reject(new Error("No se ha detectado ninguna tarjeta. No se ha cobrado nada."));},30000);
-    reader.addEventListener("reading",event=>{
-     try{const value=extraerTokenDeLecturaNfc(event.message.records);clearTimeout(timeout);controller.abort();resolve(value);}
-     catch(error){status.textContent=error.message;}
-    },{signal:controller.signal});
-    reader.addEventListener("readingerror",()=>{status.textContent="No se pudo leer la tarjeta. Manténla quieta y vuelve a acercarla.";},{signal:controller.signal});
-   });
-   if(!/^[a-f0-9]{64}$/.test(token))throw new Error("El enlace de la tarjeta no es válido.");
-   status.textContent="Tarjeta detectada. Verificando que pertenece a tu cuenta...";
+   status.textContent="Comprobando que el enlace de tu tarjeta pertenece a tu cuenta...";
    const verified=await nfcClienteCall("identify",{token});
-   status.textContent="Tarjeta reconocida: "+verified.codigo_cliente+". Confirmando el cobro...";
+   status.textContent="Tarjeta identificada: "+verified.codigo_cliente+". Procesando el pago confirmado...";
    const result=await nfcClienteCall("pay_order",{token,pedido_id:pedidoId});
    localStorage.removeItem("gon_pro_pass_pending_order");
    const amount=Number(result.payment?.importe||0).toFixed(2).replace(".",",");
@@ -300,9 +286,9 @@ function extraerTokenDeLecturaNfc(records){
    const user=(await db.auth.getUser()).data.user;
    if(user)await loadPanel(user);
   }catch(error){
-   status.textContent="No se ha realizado ningún cobro: "+(error.message||"No se pudo validar la tarjeta.");
+   status.textContent="No se ha realizado ningún cobro: "+(error.message||"No se pudo validar el enlace de la tarjeta.");
   }finally{
-   controller.abort();btn.disabled=false;btn.textContent="📲 CONFIRMAR PAGO CON TARJETA NFC";
+   btn.disabled=false;btn.textContent="🔒 CONFIRMAR Y DESCONTAR SALDO PRO PASS";
   }
  }
  $("nfcPagar").addEventListener("click",leerTarjetaYPagar);
@@ -456,21 +442,23 @@ $("pedidoForm").addEventListener("submit",async e=>{
  const cantidad=Number($("cantidad").value),sort=$("sorteo").value,metodo=$("pago").value;
  if(!Number.isInteger(cantidad)||cantidad<1||cantidad>1000){out.textContent="Introduce entre 1 y 1.000 papeletas.";return;}
  if(metodo==="PRO PASS"){
-  // No se acepta el token de la URL como prueba de tarjeta presente.
-  // Solo se permite iniciar el pago en un navegador con lectura NFC directa.
-  if(!window.isSecureContext||!("NDEFReader" in window)){
-   out.textContent="Este móvil o navegador no permite leer NFC directamente. Para pagar con PRO PASS utiliza Android con Chrome y NFC activado. No se ha creado ningún pedido ni se ha descontado saldo.";
+  // Safari en iPhone no permite lectura NDEF desde la web: usamos el token
+  // del enlace NFC para identificar la cuenta y exigimos confirmación explícita.
+  const token=new URLSearchParams(location.search).get("tarjeta")||"";
+  if(!/^[a-f0-9]{64}$/.test(token)){
+   out.textContent="Para pagar con PRO PASS, abre primero el enlace de tu tarjeta NFC en este iPhone e inicia sesión. Abrir el enlace no cobra nada.";
    return;
   }
   $("nfcPagar").classList.add("hidden");
   if(localStorage.getItem("gon_pro_pass_pending_order")){
-   out.textContent="Ya tienes un pago PRO PASS pendiente. Acerca la tarjeta NFC para completarlo antes de crear otro pedido.";
+   out.textContent="Ya tienes un pago PRO PASS pendiente. Pulsa CONFIRMAR Y DESCONTAR SALDO en la sección GON PRO PASS antes de crear otro pedido.";
    return;
   }
   try{
    const nfc=await nfcClienteCall("status");
    if(!nfc.allowed||!nfc.linked){out.textContent="Para pagar con PRO PASS necesitas tener una tarjeta NFC autorizada y vinculada.";return;}
-  }catch(nfcError){out.textContent="No se pudo comprobar tu tarjeta NFC: "+nfcError.message;return;}
+   await nfcClienteCall("identify",{token});
+  }catch(nfcError){out.textContent="No se pudo validar el enlace de tu tarjeta: "+nfcError.message;return;}
  }
  btn.disabled=true;out.textContent="Guardando tu solicitud...";
  try{
@@ -488,8 +476,8 @@ $("pedidoForm").addEventListener("submit",async e=>{
    else syncMsg=" Código de seguimiento: "+(sync.codigo||"consulta tu panel");
   }catch(syncError){syncMsg=" El pedido está guardado en la web; la sincronización con Google Sheets está pendiente.";}
   if(metodo==="PRO PASS"){
-   out.textContent="Pedido creado, pero todavía NO se ha cobrado. "+syncMsg+" Pulsa CONFIRMAR PAGO CON TARJETA NFC y acerca la tarjeta física al móvil. El saldo solo se descontará tras una lectura NFC directa y válida.";
-   $("nfcEstadoCliente").textContent="💳 Tienes un pago PRO PASS pendiente. Pulsa el botón de lectura y acerca la tarjeta física al móvil. El saldo solo se descontará después de una lectura NFC válida.";
+   out.textContent="Pedido creado, pero todavía NO se ha cobrado. "+syncMsg+" Abre la sección GON PRO PASS y pulsa CONFIRMAR Y DESCONTAR SALDO. Solo se cobrará después de tu confirmación explícita.";
+   $("nfcEstadoCliente").textContent="💳 Tienes un pago PRO PASS pendiente. Pulsa CONFIRMAR Y DESCONTAR SALDO para autorizar el cobro. No se cobra al abrir el enlace.";
    $("tarjetaNfc").classList.remove("hidden");
   }else{
    out.textContent="¡Solicitud recibida! Referencia: "+data+"."+syncMsg+" Está pendiente de confirmación del pago; todavía no tienes números asignados.";

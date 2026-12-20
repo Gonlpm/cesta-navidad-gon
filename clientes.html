@@ -252,7 +252,7 @@ async function loadPanel(user){
      "Estado del pedido: "+p.estado,
      "Pago: "+(p.estado==="aprobado"?"Confirmado":p.estado==="rechazado"?"Rechazado":"Pendiente de confirmación"),
      "Forma de pago: "+(p.metodo_pago||"—"),
-     "Papeletas asignadas: "+(Array.isArray(p.numeros_papeletas)&&p.numeros_papeletas.length?p.numeros_papeletas.map(n=>String(n).padStart(4,"0")).join(", "):"Pendientes de confirmación"),
+     "Papeletas asignadas: "+(Array.isArray(p.numeros_papeletas)&&p.numeros_papeletas.length?p.numeros_papeletas.join(", "):"Pendientes de confirmación"),
      "Papeleta en papel: "+(p.solicitar_papel?"Sí":"No")
     ];
     lines.forEach(t=>{const d=document.createElement("p");d.className="dato";d.textContent=t;article.append(d)});

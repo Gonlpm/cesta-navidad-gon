@@ -732,8 +732,8 @@ document.getElementById("buscarClienteNombre").addEventListener("click",async fu
  const resultados=document.getElementById("resultadosBuscarNombre");
  resultados.replaceChildren();
  if(entrada.length<2){estado.textContent="Escribe al menos 2 letras del nombre o apellido.";return;}
- const normalizar=s=>String(s||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().trim();
- const terminos=normalizar(entrada).split(/\\s+/).filter(Boolean);
+ const normalizar=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+ const terminos=normalizar(entrada).split(/\s+/).filter(Boolean);
  this.disabled=true;estado.textContent="Buscando clientes registrados...";
  try{
   const condiciones=terminos.flatMap(t=>["nombre.ilike.%"+t+"%","apellidos.ilike.%"+t+"%"]).join(",");

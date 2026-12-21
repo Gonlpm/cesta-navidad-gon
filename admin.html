@@ -78,6 +78,7 @@ th{background:#f0eee6}
 <a href="index.html#comprar" style="display:inline-block;padding:11px 14px;background:#16713c;color:white;text-decoration:none;border-radius:7px;margin:4px">🎟️ ENTRAR EN MI PANEL DE CLIENTE / COMPRAR</a>
 <a href="clientes.html" style="display:inline-block;padding:11px 14px;background:#245b91;color:white;text-decoration:none;border-radius:7px;margin:4px">📝 REGISTRARSE</a>
 <button id="actualizar" type="button">🔄 Actualizar pedidos</button>
+<button id="sincronizarTodos" class="azul" type="button">☁️ SINCRONIZAR TODOS CON SHEETS</button>
 <a href="https://script.google.com/macros/s/AKfycbw6E_cldHlYzbWADdavE55xu5vBrLFWBlFmpBPx3aosLMNaRHXXQr997A5RsLmRNH8/exec?panel=seguimientos" target="_blank" rel="noopener" style="display:inline-block;padding:11px 14px;background:#245b91;color:white;text-decoration:none;border-radius:7px;margin:4px">📦 Abrir panel de seguimientos</a>
 <button id="botonSalir" class="rojo" type="button">Cerrar sesión</button>
 <p id="mensajeGeneral"></p>
@@ -655,6 +656,35 @@ alert("Pedido sincronizado correctamente con Google Sheets.\nCódigo: "+(data.co
 await cargarPedidos();
 }catch(error){mostrarError(error);}
 }
+
+async function sincronizarTodosConSheets(){
+const boton=document.getElementById("sincronizarTodos");
+if(!confirm("Se enviarán todos los pedidos de Supabase a Google Sheets. Los que ya existen se actualizarán, no se duplicarán. ¿Continuar?"))return;
+const textoOriginal=boton.textContent;
+boton.disabled=true;
+let correctos=0,fallidos=[];
+try{
+const {data:pedidos,error}=await db.from("pedidos").select("id").order("creado_en",{ascending:true});
+if(error)throw error;
+for(let i=0;i<pedidos.length;i++){
+boton.textContent="⏳ Sincronizando "+(i+1)+" de "+pedidos.length+"...";
+try{
+const {data,error}=await db.functions.invoke("sincronizar-pedido",{body:{id:pedidos[i].id}});
+if(error)throw error;
+if(!data||!data.success)throw new Error(data?.error||"Google Sheets no confirmó la operación.");
+correctos++;
+}catch(e){fallidos.push(pedidos[i].id+": "+(e.message||String(e)));}
+}
+alert("Sincronización terminada.\\nCorrectos: "+correctos+" de "+pedidos.length+"\\nFallidos: "+fallidos.length+(fallidos.length?"\\n\\n"+fallidos.join("\\n"):""));
+await cargarPedidos();
+}catch(error){
+alert("No se pudo completar la sincronización: "+(error.message||String(error)));
+}finally{
+boton.disabled=false;
+boton.textContent=textoOriginal;
+}
+}
+document.getElementById("sincronizarTodos").addEventListener("click",sincronizarTodosConSheets);
 
 async function rechazarPedido(id){
 if(!confirm("¿Seguro que quieres rechazar este pedido?"))return;

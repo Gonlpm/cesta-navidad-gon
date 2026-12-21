@@ -129,6 +129,17 @@ th{background:#f0eee6}
 
 </div>
 
+
+<div class="card" id="buscarClientePorNombre">
+<h2>👤 Buscar cliente por nombre</h2>
+<p>Escribe el nombre o los apellidos tal como aparecen en su registro. También puedes escribir solo una parte.</p>
+<label for="buscarNombreCliente">Nombre del cliente</label>
+<input id="buscarNombreCliente" type="search" placeholder="Ej. Juan García" autocomplete="off">
+<button id="buscarClienteNombre" type="button" class="azul">🔎 BUSCAR POR NOMBRE</button>
+<p id="estadoBuscarNombre" role="status"></p>
+<div id="resultadosBuscarNombre"></div>
+</div>
+
 <div class="card" id="consultaCliente">
 <h2>🔎 Consultar ficha completa por Código GON</h2>
 <p>Introduce un código de cliente para consultar su ficha disponible en Supabase y su historial de pedidos.</p>
@@ -713,6 +724,66 @@ document.getElementById("password").value="";
 loginMessage.textContent="Sesión cerrada.";
 }catch(error){mostrarError(error);}
 }
+
+
+document.getElementById("buscarClienteNombre").addEventListener("click",async function(){
+ const entrada=document.getElementById("buscarNombreCliente").value.trim();
+ const estado=document.getElementById("estadoBuscarNombre");
+ const resultados=document.getElementById("resultadosBuscarNombre");
+ resultados.replaceChildren();
+ if(entrada.length<2){estado.textContent="Escribe al menos 2 letras del nombre o apellido.";return;}
+ const normalizar=s=>String(s||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().trim();
+ const terminos=normalizar(entrada).split(/\\s+/).filter(Boolean);
+ this.disabled=true;estado.textContent="Buscando clientes registrados...";
+ try{
+  const condiciones=terminos.flatMap(t=>["nombre.ilike.%"+t+"%","apellidos.ilike.%"+t+"%"]).join(",");
+  const {data:clientes,error}=await db.from("clientes").select("*").or(condiciones).order("nombre",{ascending:true}).limit(100);
+  if(error)throw error;
+  const encontrados=(clientes||[]).filter(c=>{
+   const nombre=normalizar([c.nombre,c.apellidos].filter(Boolean).join(" "));
+   return terminos.every(t=>nombre.includes(t));
+  });
+  if(!encontrados.length){estado.textContent="No se ha encontrado ningún cliente con ese nombre.";return;}
+  encontrados.forEach(cliente=>{
+   const ficha=document.createElement("article");
+   ficha.style.cssText="border:1px solid #e5e0d4;border-radius:10px;padding:15px;margin:12px 0;background:#fffdf8";
+   const titulo=document.createElement("h3");
+   titulo.textContent=[cliente.nombre,cliente.apellidos].filter(Boolean).join(" ")||"Cliente sin nombre";
+   ficha.appendChild(titulo);
+   const codigo=document.createElement("p");
+   codigo.className="codigo";
+   codigo.style.fontSize="20px";
+   codigo.textContent="Número GON: "+(cliente.codigo_cliente||"No asignado");
+   ficha.appendChild(codigo);
+   const datos=[
+    ["Correo electrónico",cliente.email],
+    ["Teléfono",cliente.telefono],
+    ["Estado",cliente.activo===false?"Inactivo":"Activo"],
+    ["Fecha de alta",cliente.creado_en?new Date(cliente.creado_en).toLocaleString("es-ES"):"—"]
+   ];
+   datos.forEach(([etiqueta,valor])=>{
+    const p=document.createElement("p");
+    p.textContent=etiqueta+": "+(valor??"—");
+    ficha.appendChild(p);
+   });
+   const boton=document.createElement("button");
+   boton.type="button";boton.className="azul";
+   boton.textContent="VER FICHA COMPLETA E HISTORIAL";
+   boton.addEventListener("click",()=>{
+    document.getElementById("buscarCodigoCliente").value=cliente.codigo_cliente||"";
+    document.getElementById("buscarFichaCliente").click();
+    document.getElementById("consultaCliente").scrollIntoView({behavior:"smooth",block:"start"});
+   });
+   ficha.appendChild(boton);
+   resultados.appendChild(ficha);
+  });
+  estado.textContent="Clientes encontrados: "+encontrados.length+".";
+ }catch(e){estado.textContent="No se pudo buscar: "+e.message;}
+ finally{this.disabled=false;}
+});
+document.getElementById("buscarNombreCliente").addEventListener("keydown",e=>{
+ if(e.key==="Enter")document.getElementById("buscarClienteNombre").click();
+});
 
 document.getElementById("buscarFichaCliente").addEventListener("click",async function(){
  const entrada=document.getElementById("buscarCodigoCliente").value.toUpperCase().replace(/\s+/g,"");

@@ -545,7 +545,7 @@ document.getElementById("recargarCupones").addEventListener("click",async()=>{tr
 
 
 function normalizarNombreSorteo(valor){
- return String(valor??"").toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-z0-9]/g,"");
+ return String(valor??"").toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g,"");
 }
 
 async function imprimirInformeCesta(nombreSorteo,titulo,prefijo,botonId){

@@ -78,6 +78,8 @@ th{background:#f0eee6}
 <a href="index.html#comprar" style="display:inline-block;padding:11px 14px;background:#16713c;color:white;text-decoration:none;border-radius:7px;margin:4px">🎟️ ENTRAR EN MI PANEL DE CLIENTE / COMPRAR</a>
 <a href="clientes.html" style="display:inline-block;padding:11px 14px;background:#245b91;color:white;text-decoration:none;border-radius:7px;margin:4px">📝 REGISTRARSE</a>
 <button id="actualizar" type="button">🔄 Actualizar pedidos</button>
+<button id="informeChopera" class="verde" type="button">📄 IMPRIMIR INFORME CESTA C/CHUECA 55</button>
+<button id="informePezAustral" class="azul" type="button">📄 IMPRIMIR INFORME CESTA C/PEZ AUSTRAL 14</button>
 <button id="sincronizarTodos" class="azul" type="button">☁️ SINCRONIZAR TODOS CON SHEETS</button>
 <a href="https://script.google.com/macros/s/AKfycbw6E_cldHlYzbWADdavE55xu5vBrLFWBlFmpBPx3aosLMNaRHXXQr997A5RsLmRNH8/exec?panel=seguimientos" target="_blank" rel="noopener" style="display:inline-block;padding:11px 14px;background:#245b91;color:white;text-decoration:none;border-radius:7px;margin:4px">📦 Abrir panel de seguimientos</a>
 <button id="botonSalir" class="rojo" type="button">Cerrar sesión</button>
@@ -247,6 +249,8 @@ th{background:#f0eee6}
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.4/jspdf.plugin.autotable.min.js"></script>
 
 <script>
 (function(){
@@ -538,6 +542,115 @@ document.getElementById("formCupon").addEventListener("submit",async function(e)
 document.getElementById("recargarCupones").addEventListener("click",async()=>{try{await cargarCupones();
 }catch(e){document.getElementById("estadoGestionCupon").textContent="ERROR: "+(e.message||String(e));}});
 
+
+
+function normalizarNombreSorteo(valor){
+ return String(valor??"").toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-z0-9]/g,"");
+}
+
+async function imprimirInformeCesta(nombreSorteo,titulo,prefijo,botonId){
+ const boton=document.getElementById(botonId);
+ const textoOriginal=boton.textContent;
+ boton.disabled=true;
+ boton.textContent="⏳ Preparando PDF...";
+ mensajeGeneral.textContent="Consultando pedidos y clientes en Supabase...";
+ try{
+  const {data:usuarioData,error:usuarioError}=await db.auth.getUser();
+  if(usuarioError)throw usuarioError;
+  if(!usuarioData.user||usuarioData.user.id!==ADMIN_ID)throw new Error("La sesión de administrador no es válida.");
+
+  const {data:pedidos,error}=await db.from("pedidos").select("*").order("creado_en",{ascending:true});
+  if(error)throw error;
+  if(!Array.isArray(pedidos))throw new Error("Supabase no devolvió los pedidos.");
+
+  const clave=normalizarNombreSorteo(nombreSorteo);
+  const pedidosSorteo=pedidos.filter(p=>normalizarNombreSorteo(p.sorteo)===clave && String(p.estado||"").toLowerCase()!=="rechazado");
+  const {data:clientes,error:clientesError}=await db.from("clientes").select("auth_user_id,codigo_cliente,nombre,apellidos");
+  if(clientesError)throw new Error("No se pudieron consultar los códigos de cliente: "+clientesError.message);
+  const mapaClientes=new Map((clientes||[]).filter(c=>c.auth_user_id).map(c=>[c.auth_user_id,c]));
+
+  const confirmados=pedidosSorteo.filter(p=>String(p.estado||"").toLowerCase()==="aprobado");
+  const pendientes=pedidosSorteo.filter(p=>String(p.estado||"").toLowerCase()==="pendiente");
+  const totalConfirmadas=confirmados.reduce((s,p)=>s+Number(p.cantidad||0),0);
+  const totalPendientes=pendientes.reduce((s,p)=>s+Number(p.cantidad||0),0);
+  const totalImporte=confirmados.reduce((s,p)=>s+Number(p.total||0),0);
+
+  if(!window.jspdf||!window.jspdf.jsPDF)throw new Error("No se ha podido cargar el generador de PDF. Comprueba tu conexión e inténtalo de nuevo.");
+  const {jsPDF}=window.jspdf;
+  const doc=new jsPDF({orientation:"landscape",unit:"mm",format:"a4"});
+  const verde=[23,61,48],oro=[190,151,70],gris=[90,98,91];
+  const fecha=new Date().toLocaleString("es-ES");
+  doc.setFillColor(...verde);doc.rect(0,0,297,34,"F");
+  doc.setTextColor(255,255,255);doc.setFont("helvetica","bold");doc.setFontSize(18);
+  doc.text("CESTA DE NAVIDAD GON",14,13);
+  doc.setFontSize(13);doc.text(titulo,14,22);
+  doc.setFont("helvetica","normal");doc.setFontSize(8);doc.text("Informe generado: "+fecha,14,29);
+
+  doc.setTextColor(35,48,40);doc.setFont("helvetica","bold");doc.setFontSize(10);
+  doc.text("RESUMEN DE VENTAS CONFIRMADAS",14,43);
+  doc.setFont("helvetica","normal");doc.setFontSize(9);
+  doc.text("Clientes/pedidos confirmados: "+confirmados.length,14,50);
+  doc.text("Papeletas confirmadas: "+totalConfirmadas,85,50);
+  doc.text("Importe confirmado: "+totalImporte.toFixed(2)+" EUR",160,50);
+  doc.setTextColor(150,100,35);
+  doc.text("Solicitudes pendientes: "+pendientes.length+" pedido(s) · "+totalPendientes+" papeleta(s) (no incluidas en las ventas confirmadas)",14,57);
+
+  const filas=pedidosSorteo.map(p=>{
+   const cliente=mapaClientes.get(p.auth_user_id)||{};
+   const nombreCliente=[cliente.nombre,cliente.apellidos].filter(Boolean).join(" ")||p.nombre||"Cliente sin nombre";
+   const codigo=cliente.codigo_cliente||"No vinculado";
+   const estado=String(p.estado||"").toLowerCase();
+   const numeros=Array.isArray(p.numeros_papeletas)&&p.numeros_papeletas.length?p.numeros_papeletas.join(", "):(estado==="pendiente"?"Pendiente de asignación":"No constan");
+   const fechaPedido=p.creado_en?new Date(p.creado_en).toLocaleDateString("es-ES"):"—";
+   return [
+    nombreCliente,
+    codigo,
+    String(p.cantidad??0),
+    numeros,
+    p.metodo_pago||"—",
+    estado==="aprobado"?"APROBADO":estado==="pendiente"?"PENDIENTE":String(p.estado||"—").toUpperCase(),
+    p.codigo_seguimiento||"—",
+    fechaPedido
+   ];
+  });
+
+  if(typeof doc.autoTable!=="function")throw new Error("No se ha podido cargar la tabla PDF.");
+  doc.autoTable({
+   startY:64,
+   head:[["Cliente","Código GON","Cantidad","Números de papeletas","Método de pago","Estado","Seguimiento","Fecha"]],
+   body:filas,
+   theme:"grid",
+   margin:{left:14,right:14,bottom:17},
+   styles:{font:"helvetica",fontSize:7,cellPadding:2.2,overflow:"linebreak",valign:"middle",textColor:[38,56,46],lineColor:[220,216,205],lineWidth:0.15},
+   headStyles:{fillColor:verde,textColor:[255,255,255],fontStyle:"bold",fontSize:7},
+   alternateRowStyles:{fillColor:[250,248,241]},
+   columnStyles:{0:{cellWidth:38},1:{cellWidth:25},2:{cellWidth:15,halign:"center"},3:{cellWidth:83},4:{cellWidth:25},5:{cellWidth:22},6:{cellWidth:35},7:{cellWidth:20}},
+   didDrawPage:function(){
+    const paginas=doc.internal.getNumberOfPages();
+    doc.setFontSize(7);doc.setTextColor(...gris);
+    doc.text("Cesta de Navidad Gon · "+titulo,14,203);
+    doc.text("Página "+paginas,283,203,{align:"right"});
+   }
+  });
+
+  if(pedidosSorteo.length===0){
+   doc.setFontSize(10);doc.setTextColor(...gris);
+   doc.text("No hay pedidos pendientes ni confirmados para este sorteo.",14,72);
+  }
+  const nombreArchivo="Informe_"+prefijo+"_"+new Date().toISOString().slice(0,10)+".pdf";
+  doc.save(nombreArchivo);
+  mensajeGeneral.textContent="PDF generado: "+confirmados.length+" pedidos confirmados, "+totalConfirmadas+" papeletas vendidas y "+pendientes.length+" solicitudes pendientes.";
+ }catch(error){
+  mensajeGeneral.textContent="No se pudo generar el informe: "+(error.message||String(error));
+  alert("No se pudo generar el informe PDF.\\n"+(error.message||String(error)));
+ }finally{
+  boton.disabled=false;
+  boton.textContent=textoOriginal;
+ }
+}
+
+document.getElementById("informeChopera").addEventListener("click",()=>imprimirInformeCesta("Chopera 55","CESTA C/ CHUECA 55","CHUECA_55","informeChopera"));
+document.getElementById("informePezAustral").addEventListener("click",()=>imprimirInformeCesta("C/ Pez Austral 14","CESTA C/ PEZ AUSTRAL 14","PEZ_AUSTRAL_14","informePezAustral"));
 
 async function cargarPedidos(){
 tabla.innerHTML="";
